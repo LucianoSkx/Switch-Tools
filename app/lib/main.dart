@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 const accent = Color(0xFF2AB8D8);
 const levels = ['FAST', 'INTERMEDIATE', 'AVERAGE', 'HARD'];
@@ -30,10 +31,18 @@ class SwitchToolsApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
-        scaffoldBackgroundColor: const Color(0xFF202227),
+        scaffoldBackgroundColor: const Color(0xFF14161C),
         cardTheme: CardThemeData(
-          color: const Color(0xFF2E3138),
+          color: const Color(0xFF171B21),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: const Color(0xFF10131A),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark).outlineVariant),
+          ),
         ),
       ),
       home: HomePage(startBackend: startBackend),
@@ -69,6 +78,7 @@ class ToolDef {
     required this.feature,
     required this.gateTool,
     required this.kind,
+    required this.icon,
     this.flag = false,
   });
 
@@ -82,30 +92,31 @@ class ToolDef {
   final String feature;
   final String? gateTool;
   final Kind kind;
+  final IconData icon;
 
   /// isXci for split/merge/update/compress, isXcz for decompress.
   final bool flag;
 }
 
 const defs = <ToolDef>[
-  ToolDef(id: 'patchXci', label: 'Patch XCI', group: 'XCI', desc: 'Patches an XCI to run on lower firmware.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: 'patch-xci', gateTool: 'squirrel', kind: Kind.simple),
-  ToolDef(id: 'xciSplit', label: 'XCI split', group: 'XCI', desc: 'Splits an XCI into parts below 4 GiB (FAT32 limit).', filterName: 'XCI', exts: ['xci'], multiple: true, feature: '', gateTool: null, kind: Kind.split, flag: true),
-  ToolDef(id: 'xciMerge', label: 'XCI merge', group: 'XCI', desc: 'Merges the split parts back into one file.', filterName: 'Parts', exts: ['xc0', '00'], multiple: false, feature: '', gateTool: null, kind: Kind.merge, flag: true),
-  ToolDef(id: 'updateXci', label: 'Update XCI', group: 'XCI', desc: 'Applies update and/or DLC NSPs onto a base file.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: '', gateTool: null, kind: Kind.update, flag: true),
-  ToolDef(id: 'xciToNsp', label: 'XCI to NSP', group: 'XCI', desc: 'Converts an XCI into an NSP file.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: '', gateTool: '4nxci', kind: Kind.xciToNsp),
-  ToolDef(id: 'compressXci', label: 'XCI to XCZ', group: 'XCI', desc: 'Compresses XCI files to XCZ.', filterName: 'XCI', exts: ['xci'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.compress, flag: true),
-  ToolDef(id: 'decompressXcz', label: 'XCZ to XCI', group: 'XCI', desc: 'Decompresses XCZ files back to XCI.', filterName: 'XCZ', exts: ['xcz'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.decompress, flag: true),
-  ToolDef(id: 'extractFw', label: 'Extract FW', group: 'XCI', desc: 'Extracts the firmware update from an XCI file.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: '', gateTool: 'hactool', kind: Kind.extractFw),
-  ToolDef(id: 'patchNsp', label: 'Patch NSP', group: 'NSP', desc: 'Patches an NSP to run on lower firmware.', filterName: 'NSP', exts: ['nsp'], multiple: false, feature: 'patch-nsp', gateTool: 'renxpack', kind: Kind.simple),
-  ToolDef(id: 'nspSplit', label: 'NSP split', group: 'NSP', desc: 'Splits an NSP into parts below 4 GiB (FAT32 limit).', filterName: 'NSP', exts: ['nsp'], multiple: true, feature: '', gateTool: null, kind: Kind.split),
-  ToolDef(id: 'nspMerge', label: 'NSP merge', group: 'NSP', desc: 'Merges the split parts back into one file.', filterName: 'Parts', exts: ['00'], multiple: false, feature: '', gateTool: null, kind: Kind.merge),
-  ToolDef(id: 'updateNsp', label: 'Update NSP', group: 'NSP', desc: 'Applies update and/or DLC onto a base NSP.', filterName: 'NSP', exts: ['nsp'], multiple: false, feature: '', gateTool: null, kind: Kind.update),
-  ToolDef(id: 'nspToXci', label: 'NSP to XCI', group: 'NSP', desc: 'Converts an NSP into an XCI file.', filterName: 'NSP', exts: ['nsp'], multiple: false, feature: 'nsp-to-xci', gateTool: 'squirrel', kind: Kind.simple),
-  ToolDef(id: 'compressNsp', label: 'NSP to NSZ', group: 'NSP', desc: 'Compresses NSP files to NSZ.', filterName: 'NSP', exts: ['nsp'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.compress),
-  ToolDef(id: 'decompressNsz', label: 'NSZ to NSP', group: 'NSP', desc: 'Decompresses NSZ files back to NSP.', filterName: 'NSZ', exts: ['nsz'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.decompress),
-  ToolDef(id: 'fat32', label: 'Fat32 Format', group: 'MISC', desc: 'Formats a USB device to FAT32 (all sizes). ERASES ALL DATA on it.', filterName: '', exts: [], multiple: false, feature: '', gateTool: null, kind: Kind.fat32),
-  ToolDef(id: 'extractSave', label: 'Extract Save', group: 'MISC', desc: 'Extracts savegames from an eMMC / User partition dump (into tmpout/).', filterName: 'Save', exts: ['sav', 'bin', 'dat'], multiple: true, feature: '', gateTool: 'hactool', kind: Kind.extractSave),
-  ToolDef(id: 'nro', label: 'NRO forwarder', group: 'MISC', desc: 'Creates a forwarder NSP that boots an NRO (homebrew or RetroArch core).', filterName: 'JPG', exts: ['jpg', 'jpeg'], multiple: false, feature: '', gateTool: 'hacbrewpack', kind: Kind.nro),
+  ToolDef(id: 'patchXci', icon: Icons.healing_outlined, label: 'Patch XCI', group: 'XCI', desc: 'Patches an XCI to run on lower firmware.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: 'patch-xci', gateTool: 'squirrel', kind: Kind.simple),
+  ToolDef(id: 'xciSplit', icon: Icons.call_split, label: 'XCI split', group: 'XCI', desc: 'Splits an XCI into parts below 4 GiB (FAT32 limit).', filterName: 'XCI', exts: ['xci'], multiple: true, feature: '', gateTool: null, kind: Kind.split, flag: true),
+  ToolDef(id: 'xciMerge', icon: Icons.merge_type, label: 'XCI merge', group: 'XCI', desc: 'Merges the split parts back into one file.', filterName: 'Parts', exts: ['xc0', '00'], multiple: false, feature: '', gateTool: null, kind: Kind.merge, flag: true),
+  ToolDef(id: 'updateXci', icon: Icons.update, label: 'Update XCI', group: 'XCI', desc: 'Applies update and/or DLC NSPs onto a base file.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: '', gateTool: null, kind: Kind.update, flag: true),
+  ToolDef(id: 'xciToNsp', icon: Icons.swap_horiz, label: 'XCI to NSP', group: 'XCI', desc: 'Converts an XCI into an NSP file.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: '', gateTool: '4nxci', kind: Kind.xciToNsp),
+  ToolDef(id: 'compressXci', icon: Icons.compress, label: 'XCI to XCZ', group: 'XCI', desc: 'Compresses XCI files to XCZ.', filterName: 'XCI', exts: ['xci'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.compress, flag: true),
+  ToolDef(id: 'decompressXcz', icon: Icons.unarchive, label: 'XCZ to XCI', group: 'XCI', desc: 'Decompresses XCZ files back to XCI.', filterName: 'XCZ', exts: ['xcz'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.decompress, flag: true),
+  ToolDef(id: 'extractFw', icon: Icons.memory, label: 'Extract FW', group: 'XCI', desc: 'Extracts the firmware update from an XCI file.', filterName: 'XCI', exts: ['xci'], multiple: false, feature: '', gateTool: 'hactool', kind: Kind.extractFw),
+  ToolDef(id: 'patchNsp', icon: Icons.healing_outlined, label: 'Patch NSP', group: 'NSP', desc: 'Patches an NSP to run on lower firmware.', filterName: 'NSP', exts: ['nsp'], multiple: false, feature: 'patch-nsp', gateTool: 'renxpack', kind: Kind.simple),
+  ToolDef(id: 'nspSplit', icon: Icons.call_split, label: 'NSP split', group: 'NSP', desc: 'Splits an NSP into parts below 4 GiB (FAT32 limit).', filterName: 'NSP', exts: ['nsp'], multiple: true, feature: '', gateTool: null, kind: Kind.split),
+  ToolDef(id: 'nspMerge', icon: Icons.merge_type, label: 'NSP merge', group: 'NSP', desc: 'Merges the split parts back into one file.', filterName: 'Parts', exts: ['00'], multiple: false, feature: '', gateTool: null, kind: Kind.merge),
+  ToolDef(id: 'updateNsp', icon: Icons.update, label: 'Update NSP', group: 'NSP', desc: 'Applies update and/or DLC onto a base NSP.', filterName: 'NSP', exts: ['nsp'], multiple: false, feature: '', gateTool: null, kind: Kind.update),
+  ToolDef(id: 'nspToXci', icon: Icons.swap_horiz, label: 'NSP to XCI', group: 'NSP', desc: 'Converts an NSP into an XCI file.', filterName: 'NSP', exts: ['nsp'], multiple: false, feature: 'nsp-to-xci', gateTool: 'squirrel', kind: Kind.simple),
+  ToolDef(id: 'compressNsp', icon: Icons.compress, label: 'NSP to NSZ', group: 'NSP', desc: 'Compresses NSP files to NSZ.', filterName: 'NSP', exts: ['nsp'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.compress),
+  ToolDef(id: 'decompressNsz', icon: Icons.unarchive, label: 'NSZ to NSP', group: 'NSP', desc: 'Decompresses NSZ files back to NSP.', filterName: 'NSZ', exts: ['nsz'], multiple: true, feature: '', gateTool: 'squirrel', kind: Kind.decompress),
+  ToolDef(id: 'fat32', icon: Icons.usb, label: 'Fat32 Format', group: 'MISC', desc: 'Formats a USB device to FAT32 (all sizes). ERASES ALL DATA on it.', filterName: '', exts: [], multiple: false, feature: '', gateTool: null, kind: Kind.fat32),
+  ToolDef(id: 'extractSave', icon: Icons.save_outlined, label: 'Extract Save', group: 'MISC', desc: 'Extracts savegames from an eMMC / User partition dump (into tmpout/).', filterName: 'Save', exts: ['sav', 'bin', 'dat'], multiple: true, feature: '', gateTool: 'hactool', kind: Kind.extractSave),
+  ToolDef(id: 'nro', icon: Icons.launch, label: 'NRO forwarder', group: 'MISC', desc: 'Creates a forwarder NSP that boots an NRO (homebrew or RetroArch core).', filterName: 'JPG', exts: ['jpg', 'jpeg'], multiple: false, feature: '', gateTool: 'hacbrewpack', kind: Kind.nro),
 ];
 
 ToolDef defOf(String id) => defs.firstWhere((d) => d.id == id);
@@ -731,30 +742,43 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       body: Column(
         children: [
-          _header(),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _sidebar(),
                 Expanded(
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _titleBlock(),
-                              const SizedBox(height: 14),
-                              _form(),
-                            ],
-                          ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final wide = constraints.maxWidth > 980;
+                      final form = SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _titleBlock(),
+                            const SizedBox(height: 16),
+                            _form(),
+                            const SizedBox(height: 8),
+                          ],
                         ),
-                      ),
-                      _logCard(),
-                    ],
+                      );
+                      if (wide) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: form),
+                            SizedBox(width: 360, child: _console()),
+                          ],
+                        );
+                      }
+                      return Column(
+                        children: [
+                          Expanded(child: form),
+                          SizedBox(height: 200, child: _console()),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],
@@ -766,72 +790,133 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _header() {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      color: cs.surfaceContainerHigh,
-      child: Row(
-        children: [
-          Image.asset('assets/icon.png', width: 32, height: 32),
-          const SizedBox(width: 10),
-          const Text('Switch Tools',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: accent)),
-          const Spacer(),
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: keysFound ? const Color(0xFF7CBD7C) : cs.error,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(keysFound ? 'prod.keys OK' : 'prod.keys missing', style: const TextStyle(fontSize: 13)),
-          const SizedBox(width: 12),
-          Text('v0.7.16', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
-
   Widget _sidebar() {
     final cs = Theme.of(context).colorScheme;
     return Container(
-      width: 205,
-      color: cs.surfaceContainerLow,
-      child: ListView(
-        padding: const EdgeInsets.all(8),
+      width: 236,
+      decoration: BoxDecoration(
+        color: const Color(0xFF101218),
+        border: Border(right: BorderSide(color: cs.outlineVariant)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final group in ['XCI', 'NSP', 'MISC']) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
-              child: Text(group,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: accent)),
-            ),
-            for (final d in defs.where((x) => x.group == group))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => _select(d.id),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: sel == d.id ? accent : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(d.label,
-                        style: TextStyle(
-                            color: sel == d.id ? Colors.white : null, fontSize: 14)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 18, 14, 10),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Image.asset('assets/icon.png', width: 36, height: 36),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Flexible(
+                            child: Text('Switch Tools',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text('v0.7.16',
+                                style: TextStyle(
+                                    fontSize: 9,
+                                    color: accent,
+                                    fontWeight: FontWeight.w700)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: keysFound ? const Color(0xFF7CBD7C) : cs.error,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(keysFound ? 'prod.keys OK' : 'prod.keys missing',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: keysFound
+                                        ? const Color(0xFF7CBD7C)
+                                        : cs.onSurfaceVariant)),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
-          ],
-          const Divider(),
-          TextButton(
-            onPressed: () => showDialog<void>(
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              children: [
+                for (final group in ['XCI', 'NSP', 'MISC']) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 5),
+                    child: Text(group,
+                        style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 1.2,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurfaceVariant)),
+                  ),
+                  for (final d in defs.where((x) => x.group == group))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => _select(d.id),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: sel == d.id ? accent : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(d.icon,
+                                  size: 18,
+                                  color: sel == d.id
+                                      ? Colors.white
+                                      : const Color(0xFF8B949E)),
+                              const SizedBox(width: 10),
+                              Text(d.label,
+                                  style: TextStyle(
+                                      color: sel == d.id ? Colors.white : null,
+                                      fontSize: 14)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          InkWell(
+            onTap: () => showDialog<void>(
               context: context,
               builder: (_) => AlertDialog(
                 title: const Text('Info'),
@@ -843,12 +928,21 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
-            child: const Text('Info'),
+            child: const Padding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 18, color: Color(0xFF8B949E)),
+                  SizedBox(width: 10),
+                  Text('Info', style: TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
           ),
           const Padding(
-            padding: EdgeInsets.all(8),
+            padding: EdgeInsets.fromLTRB(16, 2, 16, 12),
             child: Text('Switch Tools by luciano',
-                style: TextStyle(fontSize: 10, color: Colors.grey)),
+                style: TextStyle(fontSize: 10, color: Color(0xFF8B949E))),
           ),
         ],
       ),
@@ -921,7 +1015,7 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accent)),
+            Text(title.toUpperCase(), style: TextStyle(fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 10),
             child,
           ],
@@ -941,7 +1035,7 @@ class _HomePageState extends State<HomePage> {
       child: Card(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: dragging ? accent : Colors.transparent, width: 1.5),
+          side: BorderSide(color: dragging ? accent : Theme.of(context).colorScheme.outlineVariant, width: 1.5),
         ),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -950,10 +1044,11 @@ class _HomePageState extends State<HomePage> {
             children: [
               Row(
                 children: [
-                  Text(caption,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accent)),
+                  Text(caption.toUpperCase(),
+                      style: TextStyle(fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   const Spacer(),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
                     onPressed: running ? null : () => _choose(slot),
                     child: Text(multiple ? 'Choose files…' : 'Choose file…'),
                   ),
@@ -1007,7 +1102,7 @@ class _HomePageState extends State<HomePage> {
           onPressed: ready && !running ? _run : null,
           style: FilledButton.styleFrom(
             minimumSize: const Size(180, 42),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape: const StadiumBorder(),
           ),
           child: Text(runLabel(), style: const TextStyle(fontWeight: FontWeight.bold)),
         ),
@@ -1084,36 +1179,74 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _logCard() {
+  Widget _console() {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            Row(
+    final total = log.length;
+    final corte = total > 1000 ? total - 1000 : 0;
+    final lines = corte == 0 ? log : log.sublist(corte);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(0, 18, 16, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF10131A),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 2),
+            child: Row(
               children: [
-                const Text('Output',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accent)),
+                Text('SAÍDA',
+                    style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurfaceVariant)),
                 const Spacer(),
-                if (log.isNotEmpty) ...[
-                  Text('${log.length} lines', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
-                  TextButton(onPressed: () => setState(() => log = []), child: const Text('Clear')),
-                ],
+                if (log.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.copy, size: 18),
+                    tooltip: 'Copy output',
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: log.join('\n')));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Output copied')));
+                      }
+                    },
+                  ),
+                if (log.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    tooltip: 'Clear',
+                    onPressed: () => setState(() => log = []),
+                  ),
               ],
             ),
-            SizedBox(
-              height: 150,
-              child: log.isEmpty
-                  ? const Center(
-                      child: Text('Output will appear here…',
-                          style: TextStyle(fontStyle: FontStyle.italic, color: Colors.grey)))
-                  : ListView.builder(
+          ),
+          Expanded(
+            child: log.isEmpty
+                ? const Center(
+                    child: Text('Output will appear here…',
+                        style: TextStyle(color: Colors.white38, fontSize: 12)))
+                : SelectionArea(
+                    child: ListView.builder(
                       controller: scrollCtrl,
-                      itemCount: log.length,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      itemCount: lines.length + (corte > 0 ? 1 : 0),
                       itemBuilder: (_, i) {
-                        final line = log[i];
+                        if (corte > 0 && i == 0) {
+                          return Text('… $corte earlier lines',
+                              style: const TextStyle(
+                                  color: Color(0xFF8B949E),
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                  height: 1.45,
+                                  fontStyle: FontStyle.italic));
+                        }
+                        final line = lines[i - (corte > 0 ? 1 : 0)];
                         final warn = line.contains('aborted') ||
                             line.contains('missing') ||
                             line.contains("couldn't find") ||
@@ -1121,13 +1254,14 @@ class _HomePageState extends State<HomePage> {
                         return Text(line,
                             style: TextStyle(
                                 fontFamily: 'monospace',
-                                fontSize: 12.5,
-                                color: warn ? cs.error : null));
+                                fontSize: 12,
+                                height: 1.45,
+                                color: warn ? cs.error : const Color(0xFFC9D1D9)));
                       },
                     ),
-            ),
-          ],
-        ),
+                  ),
+          ),
+        ],
       ),
     );
   }
