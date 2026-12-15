@@ -123,12 +123,11 @@ def parse_ncz(f, base, size):
 				raise NszError('NCZ block table outside the file')
 			f.seek(table)
 			sizes = struct.unpack('<%dI' % block_count, _read_exact(f, block_count * 4, 'NCZ block table'))
-			total = 0
-			for i, block in enumerate(sizes):
-				limit = min(block_size, decompressed - i * block_size)
-				if block == 0 or block > limit:
-					raise NszError('invalid NCZ block size')
-				total += block
+			# A compressed block may be larger than its payload (incompressible
+			# data), so only a zero size is invalid.
+			if 0 in sizes:
+				raise NszError('invalid NCZ block size')
+			total = sum(sizes)
 			info.block_size = block_size
 			info.block_count = block_count
 			info.block_sizes = sizes
@@ -137,6 +136,25 @@ def parse_ncz(f, base, size):
 				raise NszError('NCZ block sizes do not match the data')
 	info.data_size = base + size - info.data_start
 	return info
+
+
+def skip_blocks(f):
+	"""Leave f at the zstd frames, skipping an optional NCZBLOCK header and size table.
+
+	The inline NCZ decoders in Fs/Nsp.py and Fs/Xci.py stream sections from a zstd
+	reader; a blocked NCZ puts a block-size table in front of those frames.
+	"""
+	pos = f.tell()
+	if f.read(8) != NCZBLOCK_MAGIC:
+		f.seek(pos)
+		return
+	hdr = _read_exact(f, 0x10, 'NCZ block header')
+	if hdr[0] != 2 or hdr[1] != 1 or not MIN_BLOCK_EXPONENT <= hdr[3] <= MAX_BLOCK_EXPONENT:
+		raise NszError('unsupported NCZ block header')
+	count = struct.unpack_from('<I', hdr, 4)[0]
+	if count == 0 or count > MAX_SECTIONS:
+		raise NszError('invalid NCZ block count')
+	_read_exact(f, count * 4, 'NCZ block table')
 
 
 def _aes_ctr(key, counter, offset):

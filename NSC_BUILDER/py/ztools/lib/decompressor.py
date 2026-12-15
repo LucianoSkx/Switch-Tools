@@ -9,7 +9,7 @@ import Hex
 import nsz2nsp
 from binascii import hexlify as hx, unhexlify as uhx
 
-if len(sys.argv) < 3:
+if __name__ == '__main__' and len(sys.argv) < 3:
 	print('usage: decompress.py input.ncz output.nca')
 
 def readInt64(f, byteorder='little', signed = False):
@@ -47,55 +47,11 @@ class Section:
 		self.cryptoCounter = f.read(16)
 		
 def decompress_ncz(input,output):
-	with open(input, 'rb') as f:
-		header = f.read(0x4000)
-		magic = readInt64(f)
-		sectionCount = readInt64(f)
-		sections = []
-		for i in range(sectionCount):
-			sections.append(Section(f))
-			
-		dctx = zstandard.ZstdDecompressor()
-		reader = dctx.stream_reader(f)
-			
-		with open(output, 'wb+') as o:
-			o.write(header)
-			
-			while True:
-				chunk = reader.read(16384)
-				
-				if not chunk:
-					break
-					
-				o.write(chunk)
-				
-			for s in sections:
-				if s.cryptoType == 1: #plain text
-					continue
-					
-				if s.cryptoType != 3:
-					raise IOError('unknown crypto type')
-					
-				print('%x - %d bytes, type %d' % (s.offset, s.size, s.cryptoType))
-				
-				i = s.offset
-				
-				crypto = AESCTR(s.cryptoKey, s.cryptoCounter)
-				end = s.offset + s.size
-				
-				while i < end:
-					o.seek(i)
-					crypto.seek(i)
-					chunkSz = 0x10000 if end - i > 0x10000 else end - i
-					buf = o.read(chunkSz)
-					
-					if not len(buf):
-						break
-					
-					o.seek(i)
-					o.write(crypto.encrypt(buf))
-					
-					i += chunkSz
+	import os
+	with open(input,'rb') as f:
+		info = nsz2nsp.parse_ncz(f,0,os.path.getsize(input))
+		with open(output,'w+b') as o:
+			nsz2nsp.decompress_ncz(f,0,info,o)
 
 def decompress_nsz(input,output,buffer = 65536,delta=False,xml_gen=False):
 	if not delta and not xml_gen:

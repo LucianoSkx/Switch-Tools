@@ -2801,39 +2801,28 @@ if __name__ == '__main__':
 		# parser.add_argument('-dcpr', '--decompress', help='deCompress a nsz, xcz or ncz')
 
 		if args.decompress:
-			if args.ofolder:		
-				for input in args.ofolder:
-					try:
-						ofolder = input
-					except BaseException as e:
-						Print.error('Exception: ' + str(e))	
-			else:
-				for filepath in args.decompress:
-					dir=os.path.dirname(os.path.abspath(filepath))
-					ofolder =os.path.join(dir, 'output')
-					break
-			if args.decompress:
-				if args.text_file:
-					tfile=args.text_file
-					with open(tfile,"r+", encoding='utf8') as filelist: 	
-						filepath = filelist.readline()
-						filepath=os.path.abspath(filepath.rstrip('\n'))	
-				else:
-					for inpt in args.decompress:
-						filepath=inpt
-						break
-				if filepath.endswith(".nsz"):	
-					import decompressor	
-					basename=os.path.basename(os.path.abspath(filepath))
-					endname=basename[:-1]+'p'
-					endname =os.path.join(ofolder,endname)
-					decompressor.decompress_nsz(filepath,endname)		
-				if filepath.endswith(".xcz"):	
-					import decompressor	
-					basename=os.path.basename(os.path.abspath(filepath))
-					endname=basename[:-3]+'xci'
-					endname =os.path.join(ofolder,endname)
-					decompressor.decompress_xcz(filepath,endname)								
+			# argparse yields a plain string here, so iterating it walked characters.
+			inputs = [args.decompress] if isinstance(args.decompress, str) else list(args.decompress)
+			if args.text_file:
+				# squirrel chdirs to its own folder, so entries resolve next to the list.
+				basedir = os.path.dirname(os.path.abspath(args.text_file))
+				with open(args.text_file, "r", encoding='utf8') as filelist:
+					inputs = [os.path.join(basedir, line.strip()) for line in filelist if line.strip()]
+			import decompressor
+			converters = {
+				'.nsz': ('.nsp', decompressor.decompress_nsz),
+				'.xcz': ('.xci', decompressor.decompress_xcz),
+				'.ncz': ('.nca', decompressor.decompress_ncz),
+			}
+			for filepath in inputs:
+				filepath = os.path.abspath(filepath)
+				stem, ext = os.path.splitext(os.path.basename(filepath))
+				if ext.lower() not in converters:
+					raise ValueError('cannot decompress %s: expected .nsz, .xcz or .ncz' % filepath)
+				endext, converter = converters[ext.lower()]
+				ofolder = args.ofolder[0] if args.ofolder else os.path.join(os.path.dirname(filepath), 'output')
+				os.makedirs(ofolder, exist_ok=True)
+				converter(filepath, os.path.join(ofolder, stem + endext))
 		# ...................................................
 		# Repack NCA files to partition hfs0
 		# ...................................................
