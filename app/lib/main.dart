@@ -768,7 +768,7 @@ class _HomePageState extends State<HomePage> {
       color: cs.surfaceContainerHigh,
       child: Row(
         children: [
-          const Icon(Icons.sports_esports, color: accent, size: 28),
+          Image.asset('assets/icon.png', width: 32, height: 32),
           const SizedBox(width: 10),
           const Text('Switch Tools',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: accent)),
@@ -805,14 +805,22 @@ class _HomePageState extends State<HomePage> {
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: accent)),
             ),
             for (final d in defs.where((x) => x.group == group))
-              ListTile(
-                dense: true,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                selected: sel == d.id,
-                selectedTileColor: accent.withValues(alpha: 0.85),
-                title: Text(d.label,
-                    style: TextStyle(color: sel == d.id ? Colors.white : null)),
-                onTap: () => _select(d.id),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _select(d.id),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: sel == d.id ? accent : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(d.label,
+                        style: TextStyle(
+                            color: sel == d.id ? Colors.white : null, fontSize: 14)),
+                  ),
+                ),
               ),
           ],
           const Divider(),
@@ -856,7 +864,11 @@ class _HomePageState extends State<HomePage> {
         children: [
           SizedBox(
             width: 320,
-            child: LinearProgressIndicator(value: running || pct > 0 ? pct : 0),
+            child: LinearProgressIndicator(
+              value: running || pct > 0 ? pct : 0,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1005,7 +1017,7 @@ class _HomePageState extends State<HomePage> {
   Widget _usbBlock(List<String> paths) {
     return Column(
       children: [
-        CheckboxListTile(
+        CheckboxListTile(controlAffinity: ListTileControlAffinity.leading,
           contentPadding: EdgeInsets.zero,
           dense: true,
           title: const Text('Direct split to USB'),
@@ -1124,7 +1136,7 @@ class _HomePageState extends State<HomePage> {
               Column(
                 children: [
                   if (d.flag)
-                    CheckboxListTile(
+                    CheckboxListTile(controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       title: const Text('Trim XCI empty space'),
@@ -1164,7 +1176,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             _filesCard('Input XCI', 'main'),
             const SizedBox(height: 10),
-            CheckboxListTile(
+            CheckboxListTile(controlAffinity: ListTileControlAffinity.leading,
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: const Text('Split NSP file for FAT32'),
@@ -1347,21 +1359,21 @@ class _HomePageState extends State<HomePage> {
                     ),
                 ],
               ),
-              CheckboxListTile(
+              CheckboxListTile(controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: const Text('Allow screenshots'),
                 value: shots,
                 onChanged: running ? null : (v) => setState(() => shots = v ?? false),
               ),
-              CheckboxListTile(
+              CheckboxListTile(controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: const Text('Allow video capture'),
                 value: video,
                 onChanged: running ? null : (v) => setState(() => video = v ?? false),
               ),
-              CheckboxListTile(
+              CheckboxListTile(controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: const Text('No startup logo'),
