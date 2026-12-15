@@ -1,5 +1,7 @@
 //! egui GUI — single-window app: sidebar navigation + form area + live output log.
-//! Same tools, labels and tooltips as Switch Tools v0.7.14; the flow is modernized.
+//! Rewrite: tools are data (see `DEFS`), forms render from the definition, and
+//! destructive/overwrite confirmations share one modal. Backend lives in
+//! `core`, `tools`, `runner`, `ops` and `nro` (see lib.rs).
 
 use crate::{
     app_log, app_log_reset, fat32_format, generate_titleid, info_text, keys_status, load_config,
@@ -14,14 +16,13 @@ use std::time::{Duration, Instant};
 
 const TITLE: &str = concat!("Switch Tools v", env!("CARGO_PKG_VERSION"));
 const LEVELS: [&str; 4] = ["FAST", "INTERMEDIATE", "AVERAGE", "HARD"];
-/// Cyan from the Switch Tools logo — used as the app accent (selection, links, primary buttons).
+/// Cyan from the Switch Tools logo — app accent (selection, links, primary buttons).
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(0x2A, 0xB8, 0xD8);
 /// Secondary text — readable on the dark theme (much brighter than `weak()`).
 const MUTED: egui::Color32 = egui::Color32::from_rgb(195, 202, 212);
-/// Card outline — subtle definition on the dark background.
 const CARD_STROKE: egui::Color32 = egui::Color32::from_rgb(66, 70, 76);
-/// Background for list rows inside cards.
 const ROW_BG: egui::Color32 = egui::Color32::from_rgb(26, 28, 32);
+const OK_GREEN: egui::Color32 = egui::Color32::from_rgb(0x7C, 0xBD, 0x7C);
 
 pub fn run() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -74,6 +75,63 @@ enum Slot {
     Updates,
 }
 
+/// How a tool's form is rendered and what running it dispatches.
+#[derive(Clone, Copy)]
+enum Kind {
+    /// One input file, backend feature in `ToolDef::feature`.
+    Simple,
+    Split { is_xci: bool },
+    Merge { is_xci: bool },
+    Update { is_xci: bool },
+    XciToNsp,
+    Compress { is_xci: bool },
+    Decompress { is_xcz: bool },
+    ExtractFw,
+    ExtractSave,
+    Fat32,
+    Nro,
+}
+
+struct ToolDef {
+    tool: Tool,
+    label: &'static str,
+    group: &'static str,
+    desc: &'static str,
+    filter_name: &'static str,
+    exts: &'static [&'static str],
+    multiple: bool,
+    /// Backend feature id for `Kind::Simple` ("" otherwise).
+    feature: &'static str,
+    /// Binary whose keys the feature needs; selecting without keys explains why.
+    gate_tool: Option<&'static str>,
+    kind: Kind,
+}
+
+const DEFS: &[ToolDef] = &[
+    ToolDef { tool: Tool::PatchXci, label: "Patch XCI", group: "XCI", desc: "Patches an XCI to run on lower firmware.", filter_name: "XCI", exts: &["xci"], multiple: false, feature: "patch-xci", gate_tool: Some("squirrel"), kind: Kind::Simple },
+    ToolDef { tool: Tool::XciSplit, label: "XCI split", group: "XCI", desc: "Splits an XCI into parts below 4 GiB (FAT32 limit).", filter_name: "XCI", exts: &["xci"], multiple: true, feature: "", gate_tool: None, kind: Kind::Split { is_xci: true } },
+    ToolDef { tool: Tool::XciMerge, label: "XCI merge", group: "XCI", desc: "Merges the split parts back into one file.", filter_name: "Parts", exts: &["xc0", "00"], multiple: false, feature: "", gate_tool: None, kind: Kind::Merge { is_xci: true } },
+    ToolDef { tool: Tool::UpdateXci, label: "Update XCI", group: "XCI", desc: "Applies update and/or DLC NSPs onto a base file.", filter_name: "XCI", exts: &["xci"], multiple: false, feature: "", gate_tool: None, kind: Kind::Update { is_xci: true } },
+    ToolDef { tool: Tool::XciToNsp, label: "XCI to NSP", group: "XCI", desc: "Converts an XCI into an NSP file.", filter_name: "XCI", exts: &["xci"], multiple: false, feature: "", gate_tool: Some("4nxci"), kind: Kind::XciToNsp },
+    ToolDef { tool: Tool::CompressXci, label: "XCI to XCZ", group: "XCI", desc: "Compresses XCI files to XCZ.", filter_name: "XCI", exts: &["xci"], multiple: true, feature: "", gate_tool: Some("squirrel"), kind: Kind::Compress { is_xci: true } },
+    ToolDef { tool: Tool::DecompressXcz, label: "XCZ to XCI", group: "XCI", desc: "Decompresses XCZ files back to XCI.", filter_name: "XCZ", exts: &["xcz"], multiple: true, feature: "", gate_tool: Some("squirrel"), kind: Kind::Decompress { is_xcz: true } },
+    ToolDef { tool: Tool::ExtractFw, label: "Extract FW", group: "XCI", desc: "Extracts the firmware update from an XCI file.", filter_name: "XCI", exts: &["xci"], multiple: false, feature: "", gate_tool: Some("hactool"), kind: Kind::ExtractFw },
+    ToolDef { tool: Tool::PatchNsp, label: "Patch NSP", group: "NSP", desc: "Patches an NSP to run on lower firmware.", filter_name: "NSP", exts: &["nsp"], multiple: false, feature: "patch-nsp", gate_tool: Some("renxpack"), kind: Kind::Simple },
+    ToolDef { tool: Tool::NspSplit, label: "NSP split", group: "NSP", desc: "Splits an NSP into parts below 4 GiB (FAT32 limit).", filter_name: "NSP", exts: &["nsp"], multiple: true, feature: "", gate_tool: None, kind: Kind::Split { is_xci: false } },
+    ToolDef { tool: Tool::NspMerge, label: "NSP merge", group: "NSP", desc: "Merges the split parts back into one file.", filter_name: "Parts", exts: &["00"], multiple: false, feature: "", gate_tool: None, kind: Kind::Merge { is_xci: false } },
+    ToolDef { tool: Tool::UpdateNsp, label: "Update NSP", group: "NSP", desc: "Applies update and/or DLC onto a base NSP.", filter_name: "NSP", exts: &["nsp"], multiple: false, feature: "", gate_tool: None, kind: Kind::Update { is_xci: false } },
+    ToolDef { tool: Tool::NspToXci, label: "NSP to XCI", group: "NSP", desc: "Converts an NSP into an XCI file.", filter_name: "NSP", exts: &["nsp"], multiple: false, feature: "nsp-to-xci", gate_tool: Some("squirrel"), kind: Kind::Simple },
+    ToolDef { tool: Tool::CompressNsp, label: "NSP to NSZ", group: "NSP", desc: "Compresses NSP files to NSZ.", filter_name: "NSP", exts: &["nsp"], multiple: true, feature: "", gate_tool: Some("squirrel"), kind: Kind::Compress { is_xci: false } },
+    ToolDef { tool: Tool::DecompressNsz, label: "NSZ to NSP", group: "NSP", desc: "Decompresses NSZ files back to NSP.", filter_name: "NSZ", exts: &["nsz"], multiple: true, feature: "", gate_tool: Some("squirrel"), kind: Kind::Decompress { is_xcz: false } },
+    ToolDef { tool: Tool::Fat32, label: "Fat32 Format", group: "MISC", desc: "Formats a USB device to FAT32 (all sizes). ERASES ALL DATA on it.", filter_name: "", exts: &[], multiple: false, feature: "", gate_tool: None, kind: Kind::Fat32 },
+    ToolDef { tool: Tool::ExtractSave, label: "Extract Save", group: "MISC", desc: "Extracts savegames from an eMMC / User partition dump (into tmpout/).", filter_name: "Save", exts: &["sav", "bin", "dat"], multiple: true, feature: "", gate_tool: Some("hactool"), kind: Kind::ExtractSave },
+    ToolDef { tool: Tool::Nro, label: "NRO forwarder", group: "MISC", desc: "Creates a forwarder NSP that boots an NRO (homebrew or RetroArch core).", filter_name: "JPG", exts: &["jpg", "jpeg"], multiple: false, feature: "", gate_tool: Some("hacbrewpack"), kind: Kind::Nro },
+];
+
+fn def_of(t: Tool) -> &'static ToolDef {
+    DEFS.iter().find(|d| d.tool == t).expect("tool in DEFS")
+}
+
 #[derive(Default)]
 struct Form {
     files: Vec<String>,
@@ -84,11 +142,7 @@ struct Form {
     trim: bool,
     split_chk: bool,
     level_sel: usize,
-    // FAT32
     fmt_sel: usize,
-    fmt_confirm: bool,
-    // Overwrite warning (compress / decompress)
-    ow_confirm: bool,
     // NRO forwarder
     appname: String,
     titleid: String,
@@ -131,6 +185,20 @@ struct DropZone {
     exts: Vec<String>,
 }
 
+/// One runnable action, armed by the current form each frame (button or Enter).
+enum Pending {
+    Tool { feature: String, inputs: Vec<String>, opts: serde_json::Value },
+    Split(SplitRequest),
+    Merge(MergeRequest),
+    Fat32(Fat32Request),
+}
+
+struct Confirm {
+    title: String,
+    body: Vec<String>,
+    pending: Pending,
+}
+
 struct Worker {
     done: mpsc::Receiver<Job>,
 }
@@ -144,6 +212,9 @@ struct Sak {
     state_text: String,
     started: Option<Instant>,
     msgbox: Option<(String, String)>,
+    confirm: Option<Confirm>,
+    /// Action the visible form would run right now (for Enter / the run button).
+    armed: Option<(Pending, Vec<String>)>,
     usb: Vec<UsbDevice>,
     run_title: String,
     log: Vec<String>,
@@ -188,6 +259,8 @@ impl Sak {
             state_text: String::new(),
             started: None,
             msgbox: None,
+            confirm: None,
+            armed: None,
             usb: Vec::new(),
             run_title: String::new(),
             log: Vec::new(),
@@ -253,6 +326,46 @@ impl Sak {
         app_log_reset();
         app_log(&format!("=== {} started, input: {} ({})", title, req.input, req.kind));
         self.spawn_op(move |tx| merge_files(tx, req));
+    }
+
+    /// Run `pending` now, or open the shared confirm modal when outputs collide.
+    fn try_run(&mut self, pending: Pending, conflicts: Vec<String>) {
+        if self.worker.is_some() {
+            return;
+        }
+        if !conflicts.is_empty() {
+            self.confirm = Some(Confirm {
+                title: def_of(self.sel).label.to_string(),
+                body: conflicts,
+                pending,
+            });
+            return;
+        }
+        self.execute(pending);
+    }
+
+    fn execute(&mut self, pending: Pending) {
+        match pending {
+            Pending::Tool { feature, inputs, opts } => self.start(&feature, inputs, opts),
+            Pending::Split(req) => {
+                let title = format!("{} splitting...", if req.inputs.first().map(|f| f.to_lowercase().ends_with(".xci")).unwrap_or(false) { "XCI" } else { "NSP" });
+                self.start_split(req, &title);
+            }
+            Pending::Merge(req) => {
+                let title = format!("{} merging...", if req.kind == "xci" { "XCI" } else { "NSP" });
+                self.start_merge(req, &title);
+            }
+            Pending::Fat32(req) => {
+                app_log_reset();
+                app_log(&format!(
+                    "=== fat32-format started on {} (label: {})",
+                    req.mountpoint, req.label
+                ));
+                self.log.clear();
+                self.run_title = "fat32-format".to_string();
+                self.spawn_op(move |_tx| fat32_format(req));
+            }
+        }
     }
 
     fn drain(&mut self) {
@@ -328,22 +441,16 @@ impl Sak {
     // ---------- navigation ----------
 
     fn select(&mut self, t: Tool) {
-        let ok = match t {
-            Tool::PatchXci
-            | Tool::CompressXci
-            | Tool::DecompressXcz
-            | Tool::NspToXci
-            | Tool::CompressNsp
-            | Tool::DecompressNsz => self.gate("squirrel"),
-            Tool::XciToNsp => self.gate("4nxci"),
-            Tool::PatchNsp => self.gate("renxpack"),
-            Tool::ExtractFw => self.gate("hactool"),
-            Tool::ExtractSave => self.gate("hactool"),
-            Tool::Nro => self.gate("hacbrewpack"),
-            _ => true,
-        };
-        if !ok {
-            return;
+        let def = def_of(t);
+        if let Some(tool) = def.gate_tool {
+            if !keys_status().found {
+                self.msgbox = Some((
+                    format!("{} - keys.dat/prod.keys missing", tool),
+                    "Place your keys.dat or prod.keys inside the bin folder to use this feature!"
+                        .to_string(),
+                ));
+                return;
+            }
         }
         self.sel = t;
         self.form = Form::for_cfg(&self.cfg, self.cfg_fresh);
@@ -362,18 +469,6 @@ impl Sak {
         self.log.clear();
         self.pct = 0;
         self.state_text.clear();
-    }
-
-    fn gate(&mut self, tool: &str) -> bool {
-        if keys_status().found {
-            return true;
-        }
-        self.msgbox = Some((
-            format!("{} - keys.dat/prod.keys missing", tool),
-            "Place your keys.dat or prod.keys inside the bin folder to use this feature!"
-                .to_string(),
-        ));
-        false
     }
 
     fn refresh_usb(&mut self) {
@@ -395,7 +490,7 @@ impl Sak {
 
     /// Route files dropped onto a file card (hit-tested against this frame's zones).
     fn handle_drop(&mut self, ctx: &egui::Context) {
-        if self.msgbox.is_some() || self.drop_zones.is_empty() {
+        if self.msgbox.is_some() || self.confirm.is_some() || self.drop_zones.is_empty() {
             return;
         }
         let (dropped, pos) = ctx.input(|i| (i.raw.dropped_files.clone(), i.pointer.latest_pos()));
@@ -420,11 +515,7 @@ impl Sak {
         if files.is_empty() {
             return;
         }
-        let target = if zone.multiple {
-            files
-        } else {
-            vec![files[0].clone()]
-        };
+        let target = if zone.multiple { files } else { vec![files[0].clone()] };
         match zone.slot {
             Slot::Main => self.form.files = target,
             Slot::Updates => self.form.updates = target,
@@ -452,6 +543,18 @@ impl Sak {
         self.usb
             .iter()
             .map(|d| format!("{} ({:.1}GB)", d.label, d.free_mb as f64 / 1024.0))
+            .collect()
+    }
+
+    /// Outputs the step would write next to each input, with the same base name.
+    fn output_conflicts(&self, out_ext: &str) -> Vec<String> {
+        self.form
+            .files
+            .iter()
+            .filter_map(|f| {
+                let out = Path::new(f).with_extension(out_ext);
+                out.exists().then(|| out.display().to_string())
+            })
             .collect()
     }
 }
@@ -499,8 +602,30 @@ impl eframe::App for Sak {
         if self.worker.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
-        let blocked = self.msgbox.is_some();
+        // Keyboard: Ctrl+O picks files for the current tool, Enter runs, Esc cancels.
+        let keys = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter),
+                i.key_pressed(egui::Key::Escape),
+                i.modifiers.ctrl && i.key_pressed(egui::Key::O),
+            )
+        });
+        if self.worker.is_some() && keys.1 {
+            op_cancel();
+        }
+        if keys.2 && self.worker.is_none() && self.msgbox.is_none() && self.confirm.is_none() {
+            let def = def_of(self.sel);
+            if !def.exts.is_empty() {
+                let files = pick((def.filter_name, def.exts), def.multiple);
+                if !files.is_empty() {
+                    self.form.files = files;
+                }
+            }
+        }
+
+        let blocked = self.msgbox.is_some() || self.confirm.is_some();
         self.drop_zones.clear();
+        self.armed = None;
 
         egui::TopBottomPanel::top("header")
             .frame(
@@ -553,50 +678,15 @@ impl eframe::App for Sak {
             });
         });
 
-        self.handle_drop(ctx);
-
-        if let Some((title, text)) = self.msgbox.clone() {
-            let rect = ctx.screen_rect();
-            let painter = ctx.layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::new("msgbox-dim"),
-            ));
-            painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(78));
-            let mut close = false;
-            egui::Window::new(title)
-                .id(egui::Id::new("msgbox"))
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .show(ctx, |ui| {
-                    ui.set_min_width(400.0);
-                    egui::Frame::NONE
-                        .fill(ui.visuals().faint_bg_color)
-                        .corner_radius(egui::CornerRadius::same(8))
-                        .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-                        .inner_margin(egui::Margin::same(14))
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(text).monospace().size(13.0))
-                                    .wrap(),
-                            );
-                            ui.add_space(10.0);
-                            ui.separator();
-                            ui.add_space(6.0);
-                            ui.vertical_centered(|ui| {
-                                if ui
-                                    .add_sized([120.0, 30.0], egui::Button::new(egui::RichText::new("OK").strong().color(egui::Color32::WHITE)).fill(ACCENT))
-                                    .clicked()
-                                {
-                                    close = true;
-                                }
-                            });
-                        });
-                });
-            if close {
-                self.msgbox = None;
+        if keys.0 && self.worker.is_none() && !blocked {
+            if let Some((pending, conflicts)) = self.armed.take() {
+                self.try_run(pending, conflicts);
             }
         }
+
+        self.handle_drop(ctx);
+        self.show_msgbox(ctx);
+        self.show_confirm(ctx);
     }
 }
 
@@ -609,6 +699,14 @@ impl Sak {
             ui.label(egui::RichText::new("Switch Tools").size(20.0).strong().color(ACCENT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).color(MUTED).size(13.0));
+                let keys = keys_status();
+                if keys.found {
+                    ui.label(egui::RichText::new("● prod.keys OK").color(OK_GREEN).size(13.0))
+                        .on_hover_text(keys.path.unwrap_or_default());
+                } else {
+                    ui.label(egui::RichText::new("● prod.keys missing").color(ui.visuals().warn_fg_color).size(13.0))
+                        .on_hover_text("Place keys.dat or prod.keys in the bin folder");
+                }
             });
         });
     }
@@ -619,18 +717,18 @@ impl Sak {
             .auto_shrink([false, false])
             .max_height((avail - 66.0).max(120.0))
             .show(ui, |ui| {
-                for (group, items) in nav_items() {
+                for group in ["XCI", "NSP", "MISC"] {
                     ui.add_space(6.0);
                     ui.label(egui::RichText::new(group).small().strong().color(ACCENT));
                     ui.add_space(2.0);
-                    for (tool, label) in items {
-                        let selected = self.sel == tool;
+                    for def in DEFS.iter().filter(|d| d.group == group) {
+                        let selected = self.sel == def.tool;
                         let resp = ui.add_sized(
                             [ui.available_width(), 30.0],
-                            egui::Button::selectable(selected, label),
+                            egui::Button::selectable(selected, def.label),
                         );
                         if resp.clicked() && !selected {
-                            self.select(tool);
+                            self.select(def.tool);
                         }
                     }
                 }
@@ -654,133 +752,167 @@ impl Sak {
                     .show_percentage(),
             );
             let text = if self.state_text.is_empty() {
-                format!("Ready — {}", label_of(self.sel))
+                format!("Ready — {}", def_of(self.sel).label)
+            } else if running {
+                match self.started {
+                    Some(s) => format!("{} ({})", self.state_text, fmt_elapsed(s.elapsed())),
+                    None => self.state_text.clone(),
+                }
             } else {
                 self.state_text.clone()
             };
             ui.label(egui::RichText::new(text).monospace().color(MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if running && ui.button("Cancel").on_hover_text("Cancel the running operation").clicked()
+                if running && ui.button("Cancel").on_hover_text("Cancel the running operation (Esc)").clicked()
                 {
                     op_cancel();
                 }
             });
         });
     }
-}
 
-// ---------- content ----------
-
-fn nav_items() -> [(&'static str, Vec<(Tool, &'static str)>); 3] {
-    [
-        (
-            "XCI",
-            vec![
-                (Tool::PatchXci, "Patch XCI"),
-                (Tool::XciSplit, "XCI split"),
-                (Tool::XciMerge, "XCI merge"),
-                (Tool::UpdateXci, "Update XCI"),
-                (Tool::XciToNsp, "XCI to NSP"),
-                (Tool::CompressXci, "XCI to XCZ"),
-                (Tool::DecompressXcz, "XCZ to XCI"),
-                (Tool::ExtractFw, "Extract FW"),
-            ],
-        ),
-        (
-            "NSP",
-            vec![
-                (Tool::PatchNsp, "Patch NSP"),
-                (Tool::NspSplit, "NSP split"),
-                (Tool::NspMerge, "NSP merge"),
-                (Tool::UpdateNsp, "Update NSP"),
-                (Tool::NspToXci, "NSP to XCI"),
-                (Tool::CompressNsp, "NSP to NSZ"),
-                (Tool::DecompressNsz, "NSZ to NSP"),
-            ],
-        ),
-        (
-            "MISC",
-            vec![
-                (Tool::Fat32, "Fat32 Format"),
-                (Tool::ExtractSave, "Extract Save"),
-                (Tool::Nro, "NRO forwarder"),
-            ],
-        ),
-    ]
-}
-
-fn group_of(t: Tool) -> &'static str {
-    match t {
-        Tool::XciSplit
-        | Tool::XciMerge
-        | Tool::UpdateXci
-        | Tool::XciToNsp
-        | Tool::PatchXci
-        | Tool::ExtractFw
-        | Tool::CompressXci
-        | Tool::DecompressXcz => "XCI",
-        Tool::PatchNsp
-        | Tool::NspSplit
-        | Tool::NspMerge
-        | Tool::UpdateNsp
-        | Tool::NspToXci
-        | Tool::CompressNsp
-        | Tool::DecompressNsz => "NSP",
-        Tool::Fat32 | Tool::ExtractSave | Tool::Nro => "MISC",
-    }
-}
-
-fn label_of(t: Tool) -> &'static str {
-    for (_, items) in nav_items() {
-        for (tool, label) in items {
-            if tool == t {
-                return label;
-            }
+    /// Dimmed modal with monospace body — shared by info and missing-tool notices.
+    fn show_msgbox(&mut self, ctx: &egui::Context) {
+        let Some((title, text)) = self.msgbox.clone() else { return };
+        let rect = ctx.screen_rect();
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("msgbox-dim"),
+        ));
+        painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(78));
+        let mut close = false;
+        egui::Window::new(title)
+            .id(egui::Id::new("msgbox"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_min_width(400.0);
+                egui::Frame::NONE
+                    .fill(ui.visuals().faint_bg_color)
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
+                    .inner_margin(egui::Margin::same(14))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(text).monospace().size(13.0))
+                                .wrap(),
+                        );
+                        ui.add_space(10.0);
+                        ui.separator();
+                        ui.add_space(6.0);
+                        ui.vertical_centered(|ui| {
+                            if ui
+                                .add_sized([120.0, 30.0], egui::Button::new(egui::RichText::new("OK").strong().color(egui::Color32::WHITE)).fill(ACCENT))
+                                .clicked()
+                            {
+                                close = true;
+                            }
+                        });
+                    });
+            });
+        if close {
+            self.msgbox = None;
         }
     }
-    ""
-}
 
-impl Sak {
+    /// The one confirm modal: overwrite collisions and destructive actions.
+    fn show_confirm(&mut self, ctx: &egui::Context) {
+        let Some(confirm) = &self.confirm else { return };
+        let title = confirm.title.clone();
+        let body = confirm.body.clone();
+        let rect = ctx.screen_rect();
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("confirm-dim"),
+        ));
+        painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(78));
+        let mut decision: Option<bool> = None;
+        egui::Window::new(title)
+            .id(egui::Id::new("confirm"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_min_width(400.0);
+                egui::Frame::NONE
+                    .fill(ui.visuals().faint_bg_color)
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
+                    .inner_margin(egui::Margin::same(14))
+                    .show(ui, |ui| {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            "Output already exists and will be overwritten:",
+                        );
+                        ui.add_space(4.0);
+                        for line in &body {
+                            ui.monospace(line);
+                        }
+                        ui.add_space(8.0);
+                        ui.separator();
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_sized([170.0, 30.0], egui::Button::new(egui::RichText::new("Overwrite and continue").strong().color(egui::Color32::WHITE)).fill(ACCENT))
+                                .clicked()
+                            {
+                                decision = Some(true);
+                            }
+                            if ui.add_sized([110.0, 30.0], egui::Button::new("Cancel")).clicked() {
+                                decision = Some(false);
+                            }
+                        });
+                    });
+            });
+        match decision {
+            Some(true) => {
+                let c = self.confirm.take().expect("confirm present");
+                self.execute(c.pending);
+            }
+            Some(false) => {
+                self.confirm = None;
+            }
+            None => {}
+        }
+    }
+
+    // ---------- content ----------
+
     fn content(&mut self, ui: &mut egui::Ui, target_h: f32) {
         ui.add_space(12.0);
         let avail0 = ui.available_size_before_wrap().y;
-        match self.sel {
-            Tool::PatchXci => self.simple_form(
-                ui,
-                "Patch XCI",
-                "Patches an XCI to run on lower firmware.",
-                "patch-xci",
-                ("XCI", &["xci"][..]),
-                "Patch XCI",
-            ),
-            Tool::PatchNsp => self.simple_form(
-                ui,
-                "Patch NSP",
-                "Patches an NSP to run on lower firmware.",
-                "patch-nsp",
-                ("NSP", &["nsp"][..]),
-                "Patch NSP",
-            ),
-            Tool::NspToXci => self.simple_form(
-                ui,
-                "NSP to XCI",
-                "Converts an NSP into an XCI file.",
-                "nsp-to-xci",
-                ("NSP", &["nsp"][..]),
-                "Convert NSP",
-            ),
-            Tool::XciSplit => self.split_form(ui, true),
-            Tool::NspSplit => self.split_form(ui, false),
-            Tool::XciMerge | Tool::NspMerge => self.merge_form(ui),
-            Tool::UpdateXci | Tool::UpdateNsp => self.update_form(ui),
-            Tool::XciToNsp => self.xci_to_nsp_form(ui),
-            Tool::CompressXci | Tool::CompressNsp => self.compress_form(ui),
-            Tool::DecompressXcz | Tool::DecompressNsz => self.decompress_form(ui),
-            Tool::ExtractFw => self.extract_fw_form(ui),
-            Tool::ExtractSave => self.extract_save_form(ui),
-            Tool::Fat32 => self.fat32_form(ui),
-            Tool::Nro => self.nro_form(ui),
+        let def = def_of(self.sel);
+        self.title(ui, def.label, def.desc);
+        match def.kind {
+            Kind::Simple => {
+                let feature = def.feature.to_string();
+                let label = def.label.to_string();
+                self.files_card(ui, "Input file", (def.filter_name, def.exts), false, Slot::Main);
+                self.arm_tool_run(ui, &label, feature, !self.form.files.is_empty(), Vec::new());
+            }
+            Kind::Split { is_xci } => self.split_form(ui, is_xci),
+            Kind::Merge { is_xci } => self.merge_form(ui, is_xci),
+            Kind::Update { is_xci } => self.update_form(ui, is_xci),
+            Kind::XciToNsp => self.xci_to_nsp_form(ui),
+            Kind::Compress { is_xci } => self.compress_form(ui, is_xci),
+            Kind::Decompress { is_xcz } => self.decompress_form(ui, is_xcz),
+            Kind::ExtractFw => {
+                self.files_card(ui, "Input XCI", ("XCI", &["xci"][..]), false, Slot::Main);
+                self.arm_tool_run(ui, "Extract firmware", "extract-fw".to_string(), !self.form.files.is_empty(), Vec::new());
+            }
+            Kind::ExtractSave => {
+                self.files_card(ui, "Save files", ("Save", &["sav", "bin", "dat"][..]), true, Slot::Main);
+                let opts = serde_json::json!({ "outdir": "tmpout" });
+                let pending = Pending::Tool {
+                    feature: "extract-save".to_string(),
+                    inputs: self.form.files.clone(),
+                    opts,
+                };
+                self.run_row(ui, "Extract saves", !self.form.files.is_empty(), pending, Vec::new());
+            }
+            Kind::Fat32 => self.fat32_form(ui),
+            Kind::Nro => self.nro_form(ui),
         }
         let form_h = avail0 - ui.available_size_before_wrap().y;
         ui.add_space(10.0);
@@ -796,7 +928,7 @@ impl Sak {
             .inner_margin(egui::Margin::symmetric(6, 2))
             .show(ui, |ui| {
                 ui.label(
-                    egui::RichText::new(group_of(self.sel)).size(11.0).strong().color(ACCENT),
+                    egui::RichText::new(def_of(self.sel).group).size(11.0).strong().color(ACCENT),
                 );
             });
         ui.add_space(6.0);
@@ -813,11 +945,17 @@ impl Sak {
         multiple: bool,
         slot: Slot,
     ) {
+        let dragging = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
+        let stroke = if dragging {
+            egui::Stroke::new(1.5_f32, ACCENT)
+        } else {
+            egui::Stroke::new(1.0_f32, CARD_STROKE)
+        };
         let frame = egui::Frame::NONE
             .fill(ui.visuals().faint_bg_color)
             .corner_radius(egui::CornerRadius::same(10))
             .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
+            .stroke(stroke)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(caption).strong().size(14.0).color(ACCENT));
@@ -858,20 +996,13 @@ impl Sak {
                                             if ui.small_button("✕").on_hover_text("Remove").clicked()
                                             {
                                                 match slot {
-                                                    Slot::Main => {
-                                                        self.form.files.retain(|x| x != &f)
-                                                    }
-                                                    Slot::Updates => {
-                                                        self.form.updates.retain(|x| x != &f)
-                                                    }
+                                                    Slot::Main => self.form.files.retain(|x| x != &f),
+                                                    Slot::Updates => self.form.updates.retain(|x| x != &f),
                                                 }
                                             }
                                             if let Some(sz) = file_size(&f) {
                                                 ui.label(
-                                                    egui::RichText::new(sz)
-                                                        .monospace()
-                                                        .size(12.0)
-                                                        .color(MUTED),
+                                                    egui::RichText::new(sz).monospace().size(12.0).color(MUTED),
                                                 );
                                             }
                                         },
@@ -890,8 +1021,18 @@ impl Sak {
         ui.add_space(8.0);
     }
 
-    fn run_row(&mut self, ui: &mut egui::Ui, label: &str, ready: bool) -> bool {
-        let mut clicked = false;
+    /// Record the action this form would run (for Enter) and draw the run row.
+    fn arm_tool_run(&mut self, ui: &mut egui::Ui, label: &str, feature: String, ready: bool, conflicts: Vec<String>) {
+        let pending = Pending::Tool {
+            feature,
+            inputs: self.form.files.clone(),
+            opts: serde_json::json!({}),
+        };
+        self.run_row(ui, label, ready, pending, conflicts);
+    }
+
+    fn run_row(&mut self, ui: &mut egui::Ui, label: &str, ready: bool, pending: Pending, conflicts: Vec<String>) {
+        self.armed = Some((pending, conflicts));
         ui.horizontal(|ui| {
             let b = egui::Button::new(egui::RichText::new(label).strong().color(egui::Color32::WHITE))
                 .fill(ACCENT)
@@ -901,7 +1042,8 @@ impl Sak {
                 .on_hover_text(label)
                 .clicked()
             {
-                clicked = true;
+                let (p, c) = self.armed.take().expect("armed by run_row");
+                self.try_run(p, c);
             }
             let hint = if !ready {
                 Some("Select the required files first")
@@ -914,7 +1056,6 @@ impl Sak {
                 ui.label(egui::RichText::new(hint).size(13.0).color(MUTED));
             }
         });
-        clicked
     }
 
     fn usb_block(&mut self, ui: &mut egui::Ui, paths: &[&str]) {
@@ -939,190 +1080,115 @@ impl Sak {
         }
     }
 
-    fn log_card(&self, ui: &mut egui::Ui, height: f32) {
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Output").strong().size(14.0).color(ACCENT));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if !self.log.is_empty() {
-                            ui.label(
-                                egui::RichText::new(format!("{} lines", self.log.len()))
-                                    .color(MUTED),
-                            );
+    fn log_card(&mut self, ui: &mut egui::Ui, height: f32) {
+        card_frame(ui).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Output").strong().size(14.0).color(ACCENT));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !self.log.is_empty() {
+                        if ui.small_button("Clear").on_hover_text("Clear the output").clicked() {
+                            self.log.clear();
                         }
-                    });
+                        ui.label(
+                            egui::RichText::new(format!("{} lines", self.log.len())).color(MUTED),
+                        );
+                    }
                 });
-                ui.add_space(6.0);
-                let inner_h = (height - 70.0).max(80.0);
-                egui::ScrollArea::vertical()
-                    .max_height(inner_h)
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        ui.set_min_height(inner_h - 10.0);
-                        if self.log.is_empty() {
-                            ui.vertical_centered(|ui| {
-                                ui.add_space((inner_h * 0.3).max(16.0));
-                                ui.label(
-                                    egui::RichText::new("Output will appear here…")
-                                        .color(MUTED)
-                                        .italics(),
-                                );
-                            });
-                        } else {
-                            for line in &self.log {
-                                let rich =
-                                    egui::RichText::new(line.clone()).monospace().size(13.0);
-                                if line.contains("aborted")
-                                    || line.contains("missing")
-                                    || line.contains("couldn't find")
-                                    || line.contains("Unknown feature")
-                                {
-                                    ui.label(rich.color(ui.visuals().warn_fg_color));
-                                } else {
-                                    ui.label(rich);
-                                }
+            });
+            ui.add_space(6.0);
+            let inner_h = (height - 70.0).max(80.0);
+            egui::ScrollArea::vertical()
+                .max_height(inner_h)
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    ui.set_min_height(inner_h - 10.0);
+                    if self.log.is_empty() {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space((inner_h * 0.3).max(16.0));
+                            ui.label(
+                                egui::RichText::new("Output will appear here…").color(MUTED).italics(),
+                            );
+                        });
+                    } else {
+                        for line in &self.log {
+                            let rich = egui::RichText::new(line.clone()).monospace().size(13.0);
+                            if line.contains("aborted")
+                                || line.contains("missing")
+                                || line.contains("couldn't find")
+                                || line.contains("Unknown feature")
+                            {
+                                ui.label(rich.color(ui.visuals().warn_fg_color));
+                            } else {
+                                ui.label(rich);
                             }
                         }
-                    });
-            });
+                    }
+                });
+        });
     }
 
     // ---------- tool forms ----------
 
-    fn simple_form(
-        &mut self,
-        ui: &mut egui::Ui,
-        name: &str,
-        desc: &str,
-        feature: &str,
-        filter: (&str, &[&str]),
-        run_label: &str,
-    ) {
-        self.title(ui, name, desc);
-        self.files_card(ui, "Input file", filter, false, Slot::Main);
-        if self.run_row(ui, run_label, !self.form.files.is_empty()) {
-            self.start(feature, self.form.files.clone(), serde_json::json!({}));
-        }
-    }
-
     fn split_form(&mut self, ui: &mut egui::Ui, is_xci: bool) {
-        let name = if is_xci { "XCI split" } else { "NSP split" };
-        let desc = if is_xci {
-            "Splits an XCI into parts below 4 GiB (FAT32 limit)."
-        } else {
-            "Splits an NSP into parts below 4 GiB (FAT32 limit)."
-        };
-        self.title(ui, name, desc);
         let filter = if is_xci { ("XCI", &["xci"][..]) } else { ("NSP", &["nsp"][..]) };
         self.files_card(ui, "Input files", filter, true, Slot::Main);
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.label(
-                    egui::RichText::new("Split options").strong().size(14.0).color(ACCENT),
-                );
-                ui.add_space(6.0);
-                if is_xci {
-                    if ui
-                        .checkbox(&mut self.form.trim, "Trim XCI empty space")
-                        .on_hover_text("Trims the empty space at the end of the XCI file")
-                        .changed()
-                    {
-                        self.remember();
-                    }
-                }
-                let paths = ["SD root", "switch\\xci", "sxos\\xci"];
-                let paths_nsp = ["nsp", "switch\\nsp", "sxos\\nsp"];
-                self.usb_block(ui, if is_xci { &paths } else { &paths_nsp });
-            });
-        ui.add_space(8.0);
-        let ready = !self.form.files.is_empty();
-        let dest = self.usb_dest(if is_xci { &["SD root", "switch\\xci", "sxos\\xci"] } else {
+        let paths: &[&str] = if is_xci {
+            &["SD root", "switch\\xci", "sxos\\xci"]
+        } else {
             &["nsp", "switch\\nsp", "sxos\\nsp"]
+        };
+        let mut trim_changed = false;
+        card_frame(ui).show(ui, |ui| {
+            ui.label(egui::RichText::new("Split options").strong().size(14.0).color(ACCENT));
+            ui.add_space(6.0);
+            if is_xci {
+                trim_changed = ui
+                    .checkbox(&mut self.form.trim, "Trim XCI empty space")
+                    .on_hover_text("Trims the empty space at the end of the XCI file")
+                    .changed();
+            }
+            self.usb_block(ui, paths);
         });
+        ui.add_space(8.0);
+        if trim_changed {
+            self.remember();
+        }
+        let dest = self.usb_dest(paths);
         let conflicts: Vec<String> = self
             .form
             .files
             .iter()
             .flat_map(|f| split_conflicts(f, dest.as_deref()))
             .collect();
-        let mut start_now = false;
-        if self.run_row(ui, "Split files", ready) {
-            if conflicts.is_empty() {
-                start_now = true;
-            } else {
-                self.form.ow_confirm = true;
-            }
-        }
-        if self.overwrite_card(ui, &conflicts) {
-            start_now = true;
-        }
-        if start_now {
-            self.form.ow_confirm = false;
-            let req = SplitRequest {
-                inputs: self.form.files.clone(),
-                dest,
-                trim: self.form.trim,
-            };
-            let title = format!("{} splitting...", if is_xci { "XCI" } else { "NSP" });
-            self.start_split(req, &title);
-        }
+        let req = SplitRequest {
+            inputs: self.form.files.clone(),
+            dest,
+            trim: self.form.trim,
+        };
+        self.run_row(ui, "Split files", !self.form.files.is_empty(), Pending::Split(req), conflicts);
     }
 
-    fn merge_form(&mut self, ui: &mut egui::Ui) {
-        let is_xci = self.sel == Tool::XciMerge;
-        let name = if is_xci { "XCI merge" } else { "NSP merge" };
-        let desc = "Merges the split parts back into one file.";
-        self.title(ui, name, desc);
+    fn merge_form(&mut self, ui: &mut egui::Ui, is_xci: bool) {
         let caption = if is_xci { "First part (.xc0 or .00)" } else { "First part (00)" };
         let filter = if is_xci { ("Parts", &["xc0", "00"][..]) } else { ("Parts", &["00"][..]) };
         self.files_card(ui, caption, filter, false, Slot::Main);
-        let ready = !self.form.files.is_empty();
-        // The merge would rewrite its output next to / above the parts — ask first
-        // if (e.g.) a previous merge result is still there.
+        let kind = if is_xci { "xci" } else { "nsp" };
         let conflicts = self
             .form
             .files
             .first()
-            .and_then(|f| merge_output_path(f, if is_xci { "xci" } else { "nsp" }))
+            .and_then(|f| merge_output_path(f, kind))
             .filter(|p| p.exists())
             .map(|p| vec![p.display().to_string()])
             .unwrap_or_default();
-        let mut start_now = false;
-        if self.run_row(ui, "Merge parts", ready) {
-            if conflicts.is_empty() {
-                start_now = true;
-            } else {
-                self.form.ow_confirm = true;
-            }
-        }
-        if self.overwrite_card(ui, &conflicts) {
-            start_now = true;
-        }
-        if start_now {
-            self.form.ow_confirm = false;
-            let req = MergeRequest {
-                input: self.form.files[0].clone(),
-                kind: if is_xci { "xci" } else { "nsp" }.to_string(),
-            };
-            let title = format!("{} merging...", if is_xci { "XCI" } else { "NSP" });
-            self.start_merge(req, &title);
-        }
+        let req = MergeRequest {
+            input: self.form.files.first().cloned().unwrap_or_default(),
+            kind: kind.to_string(),
+        };
+        self.run_row(ui, "Merge parts", !self.form.files.is_empty(), Pending::Merge(req), conflicts);
     }
 
-    fn update_form(&mut self, ui: &mut egui::Ui) {
-        let is_xci = self.sel == Tool::UpdateXci;
-        let name = if is_xci { "Update XCI" } else { "Update NSP" };
-        let desc = "Applies update and/or DLC NSPs onto a base file.";
-        self.title(ui, name, desc);
+    fn update_form(&mut self, ui: &mut egui::Ui, is_xci: bool) {
         let caption = if is_xci { "Base XCI" } else { "Base NSP" };
         let filter = if is_xci { ("XCI", &["xci"][..]) } else { ("NSP", &["nsp"][..]) };
         self.files_card(ui, caption, filter, false, Slot::Main);
@@ -1133,434 +1199,244 @@ impl Sak {
             true,
             Slot::Updates,
         );
+        let mut inputs = self.form.files.clone();
+        inputs.extend(self.form.updates.clone());
+        let pending = Pending::Tool {
+            feature: if is_xci { "update-xci" } else { "update-nsp" }.to_string(),
+            inputs,
+            opts: serde_json::json!({}),
+        };
         let ready = !self.form.files.is_empty() && !self.form.updates.is_empty();
-        if self.run_row(ui, "Update file", ready) {
-            let mut inputs = self.form.files.clone();
-            inputs.extend(self.form.updates.clone());
-            let feature = if is_xci { "update-xci" } else { "update-nsp" };
-            self.start(feature, inputs, serde_json::json!({}));
-        }
+        self.run_row(ui, "Update file", ready, pending, Vec::new());
     }
 
     fn xci_to_nsp_form(&mut self, ui: &mut egui::Ui) {
-        self.title(ui, "XCI to NSP", "Converts an XCI into an NSP file.");
         self.files_card(ui, "Input XCI", ("XCI", &["xci"][..]), false, Slot::Main);
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.label(
-                    egui::RichText::new("Convert options").strong().size(14.0).color(ACCENT),
-                );
-                ui.add_space(6.0);
-                if ui
-                    .checkbox(&mut self.form.split_chk, "Split NSP file for FAT32")
-                    .on_hover_text("Split NSP file after converting")
-                    .changed()
-                {
-                    self.remember();
-                }
-                if !self.form.split_chk {
-                    self.form.usb_on = false;
-                }
-                if self.form.split_chk {
-                    self.usb_block(ui, &["nsp", "switch\\nsp", "sxos\\nsp"]);
-                }
-            });
+        card(ui, "Convert options", |ui| {
+            ui.label(egui::RichText::new("Split NSP file for FAT32 — see options below.").color(MUTED));
+        });
+        ui.checkbox(&mut self.form.split_chk, "Split NSP file for FAT32")
+            .on_hover_text("Split NSP file after converting");
+        if !self.form.split_chk {
+            self.form.usb_on = false;
+        }
+        if self.form.split_chk {
+            self.usb_block(ui, &["nsp", "switch\\nsp", "sxos\\nsp"]);
+        }
         ui.add_space(8.0);
         let ready = !self.form.files.is_empty();
-        if self.run_row(ui, "Convert to NSP", ready) {
-            let opts = serde_json::json!({
-                "split": self.form.split_chk,
-                "dest": if self.form.usb_on { self.usb_dest(&["nsp", "switch\\nsp", "sxos\\nsp"]) } else { None::<String> },
-            });
-            self.start("xci-to-nsp", self.form.files.clone(), opts);
+        let opts = serde_json::json!({
+            "split": self.form.split_chk,
+            "dest": if self.form.usb_on { self.usb_dest(&["nsp", "switch\\nsp", "sxos\\nsp"]) } else { None::<String> },
+        });
+        let pending = Pending::Tool {
+            feature: "xci-to-nsp".to_string(),
+            inputs: self.form.files.clone(),
+            opts,
+        };
+        self.run_row(ui, "Convert to NSP", ready, pending, Vec::new());
+        if self.form.split_chk {
+            self.remember();
         }
     }
 
-    fn compress_form(&mut self, ui: &mut egui::Ui) {
-        let is_xci = self.sel == Tool::CompressXci;
-        let src = if is_xci { "XCI" } else { "NSP" };
+    fn compress_form(&mut self, ui: &mut egui::Ui, is_xci: bool) {
         let dst = if is_xci { "XCZ" } else { "NSZ" };
-        self.title(
-            ui,
-            &format!("{} to {}", src, dst),
-            &format!("Compresses {} files to {}.", src, dst),
-        );
         let filter = if is_xci { ("XCI", &["xci"][..]) } else { ("NSP", &["nsp"][..]) };
         self.files_card(ui, "Input files", filter, true, Slot::Main);
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.label(
-                    egui::RichText::new("Compression level").strong().size(14.0).color(ACCENT),
-                );
-                ui.add_space(6.0);
-                let items: Vec<String> = LEVELS.iter().map(|s| s.to_string()).collect();
-                if combo(ui, "compress-level", &items, &mut self.form.level_sel) {
-                    self.remember();
-                }
-            });
+        let level_sel = self.form.level_sel;
+        let mut new_level = level_sel;
+        card(ui, "Compression level", |ui| {
+            let items: Vec<String> = LEVELS.iter().map(|s| s.to_string()).collect();
+            if combo(ui, "compress-level", &items, &mut new_level) {
+                // persisted after the card (needs &mut self)
+            }
+        });
+        if new_level != level_sel {
+            self.form.level_sel = new_level;
+            self.remember();
+        }
         ui.add_space(8.0);
-        let ready = !self.form.files.is_empty();
         let out_ext = dst.to_lowercase();
         let conflicts = self.output_conflicts(&out_ext);
-        let mut start_now = false;
-        if self.run_row(ui, &format!("Compress to {}", dst), ready) {
-            if conflicts.is_empty() {
-                start_now = true;
-            } else {
-                self.form.ow_confirm = true;
-            }
-        }
-        if self.overwrite_card(ui, &conflicts) {
-            start_now = true;
-        }
-        if start_now {
-            self.form.ow_confirm = false;
-            let opts = serde_json::json!({
-                "level": LEVELS[self.form.level_sel],
-                "ext": out_ext,
-            });
-            self.start("compress", self.form.files.clone(), opts);
-        }
+        let opts = serde_json::json!({
+            "level": LEVELS[self.form.level_sel.min(3)],
+            "ext": out_ext,
+        });
+        let pending = Pending::Tool {
+            feature: "compress".to_string(),
+            inputs: self.form.files.clone(),
+            opts,
+        };
+        self.run_row(ui, &format!("Compress to {}", dst), !self.form.files.is_empty(), pending, conflicts);
     }
 
-    fn decompress_form(&mut self, ui: &mut egui::Ui) {
-        let is_xcz = self.sel == Tool::DecompressXcz;
-        let src = if is_xcz { "XCZ" } else { "NSZ" };
+    fn decompress_form(&mut self, ui: &mut egui::Ui, is_xcz: bool) {
         let dst = if is_xcz { "XCI" } else { "NSP" };
-        self.title(
-            ui,
-            &format!("{} to {}", src, dst),
-            &format!("Decompresses {} files back to {}.", src, dst),
-        );
         let filter = if is_xcz { ("XCZ", &["xcz"][..]) } else { ("NSZ", &["nsz"][..]) };
         self.files_card(ui, "Input files", filter, true, Slot::Main);
-        let ready = !self.form.files.is_empty();
-        // Decompress writes its output next to each input, with the same base
-        // name — flag existing outputs so they never get clobbered silently.
         let out_ext = if is_xcz { "xci" } else { "nsp" };
         let conflicts = self.output_conflicts(&out_ext);
-        let mut start_now = false;
-        if self.run_row(ui, &format!("Decompress to {}", dst), ready) {
-            if conflicts.is_empty() {
-                start_now = true;
-            } else {
-                self.form.ow_confirm = true;
-            }
-        }
-        if self.overwrite_card(ui, &conflicts) {
-            start_now = true;
-        }
-        if start_now {
-            self.form.ow_confirm = false;
-            self.start("decompress", self.form.files.clone(), serde_json::json!({}));
-        }
-    }
-
-    /// Outputs the decompress/compress step would write next to each input,
-    /// matching base names that already exist on disk.
-    fn output_conflicts(&self, out_ext: &str) -> Vec<String> {
-        self.form
-            .files
-            .iter()
-            .filter_map(|f| {
-                let out = Path::new(f).with_extension(out_ext);
-                out.exists().then(|| out.display().to_string())
-            })
-            .collect()
-    }
-
-    /// Confirmation card listing colliding outputs (paths / folders ready to
-    /// display); returns true when the user chose to overwrite.
-    fn overwrite_card(&mut self, ui: &mut egui::Ui, conflicts: &[String]) -> bool {
-        let mut run = false;
-        if self.form.ow_confirm && !conflicts.is_empty() {
-            ui.add_space(8.0);
-            egui::Frame::NONE
-                .fill(ui.visuals().faint_bg_color)
-                .corner_radius(egui::CornerRadius::same(10))
-                .inner_margin(egui::Margin::same(12))
-                .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new("Confirm").strong().size(14.0).color(ACCENT),
-                    );
-                    ui.add_space(6.0);
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        "Output already exists and will be overwritten:",
-                    );
-                    ui.add_space(4.0);
-                    for c in conflicts {
-                        ui.monospace(c);
-                    }
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Overwrite and continue").clicked() {
-                            self.form.ow_confirm = false;
-                            run = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.form.ow_confirm = false;
-                        }
-                    });
-                });
-        }
-        run
-    }
-
-    fn extract_fw_form(&mut self, ui: &mut egui::Ui) {
-        self.title(
-            ui,
-            "Extract FW",
-            "Extracts the firmware update from an XCI file.",
-        );
-        self.files_card(ui, "Input XCI", ("XCI", &["xci"][..]), false, Slot::Main);
-        let ready = !self.form.files.is_empty();
-        if self.run_row(ui, "Extract firmware", ready) {
-            self.start("extract-fw", self.form.files.clone(), serde_json::json!({}));
-        }
-    }
-
-    fn extract_save_form(&mut self, ui: &mut egui::Ui) {
-        self.title(
-            ui,
-            "Extract Save",
-            "Extracts savegames from a eMMC / User partition dump (into tmpout/).",
-        );
-        self.files_card(ui, "Save files", ("Save", &["sav", "bin", "dat"][..]), true, Slot::Main);
-        let ready = !self.form.files.is_empty();
-        if self.run_row(ui, "Extract saves", ready) {
-            self.start(
-                "extract-save",
-                self.form.files.clone(),
-                serde_json::json!({ "outdir": "tmpout" }),
-            );
-        }
+        let pending = Pending::Tool {
+            feature: "decompress".to_string(),
+            inputs: self.form.files.clone(),
+            opts: serde_json::json!({}),
+        };
+        self.run_row(ui, &format!("Decompress to {}", dst), !self.form.files.is_empty(), pending, conflicts);
     }
 
     fn fat32_form(&mut self, ui: &mut egui::Ui) {
-        self.title(
-            ui,
-            "Fat32 Format",
-            "Formats a USB device to FAT32 (all sizes). ERASES ALL DATA on it.",
-        );
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.label(
-                    egui::RichText::new("Device").strong().size(14.0).color(ACCENT),
-                );
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .button("Refresh")
-                        .on_hover_text("Refresh connected USB devices")
-                        .clicked()
-                    {
-                        self.refresh_usb();
-                    }
-                    combo(ui, "fmt-dev", &self.usb_items(), &mut self.form.fmt_sel);
-                });
-                ui.add_space(4.0);
-                let valid = !self.usb.is_empty() && !self.form.fmt_confirm;
-                if ui
-                    .add_enabled(valid, egui::Button::new("Format device…"))
-                    .clicked()
-                {
-                    self.form.fmt_confirm = true;
+        let mut refresh = false;
+        card_frame(ui).show(ui, |ui| {
+            ui.label(egui::RichText::new("Device").strong().size(14.0).color(ACCENT));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Refresh").on_hover_text("Refresh connected USB devices").clicked() {
+                    refresh = true;
                 }
+                let items = self.usb_items();
+                combo(ui, "fmt-dev", &items, &mut self.form.fmt_sel);
             });
+        });
         ui.add_space(8.0);
-        if self.form.fmt_confirm {
-            let dev = self.usb.get(self.form.fmt_sel).map(|d| {
-                (
-                    d.mountpoint.clone(),
-                    format!("{} ({:.1}GB)", d.label, d.free_mb as f64 / 1024.0),
-                )
-            });
-            if let Some((mountpoint, display)) = dev {
-                egui::Frame::NONE
-                    .fill(ui.visuals().faint_bg_color)
-                    .corner_radius(egui::CornerRadius::same(10))
-                    .inner_margin(egui::Margin::same(12))
-                    .show(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new("Confirm").strong().size(14.0).color(ACCENT),
-                        );
-                        ui.add_space(6.0);
-                        ui.colored_label(
-                            ui.visuals().warn_fg_color,
-                            format!("ERASE ALL DATA on {}?", display),
-                        );
-                        ui.add_space(4.0);
-                        ui.horizontal(|ui| {
-                            if ui.button("Format it!").clicked() {
-                                let req =
-                                    Fat32Request { mountpoint, label: display };
-                                app_log_reset();
-                                app_log(&format!(
-                                    "=== fat32-format started on {} (label: {})",
-                                    req.mountpoint, req.label
-                                ));
-                                self.form.fmt_confirm = false;
-                                self.log.clear();
-                                self.run_title = "fat32-format".to_string();
-                                self.spawn_op(move |_tx| fat32_format(req));
-                            }
-                            if ui.button("Cancel").clicked() {
-                                self.form.fmt_confirm = false;
-                            }
-                        });
-                    });
-                ui.add_space(8.0);
+        if refresh {
+            self.refresh_usb();
+        }
+        if !self.usb.is_empty() && self.worker.is_none() {
+            if let Some(dev) = self.usb.get(self.form.fmt_sel) {
+                let req = Fat32Request {
+                    mountpoint: dev.mountpoint.clone(),
+                    label: format!("{} ({:.1}GB)", dev.label, dev.free_mb as f64 / 1024.0),
+                };
+                let conflicts = vec![format!("ERASE ALL DATA on {}?", req.label)];
+                self.run_row(ui, "Format device…", true, Pending::Fat32(req), conflicts);
             }
         }
     }
 
     fn nro_form(&mut self, ui: &mut egui::Ui) {
         let titleid_ok = valid_titleid(&self.form.titleid);
-        self.title(
-            ui,
-            "NRO forwarder",
-            "Creates a forwarder NSP that boots an NRO (homebrew or RetroArch core).",
-        );
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.label(egui::RichText::new("Metadata").strong().size(14.0).color(ACCENT));
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label("App name");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.form.appname).desired_width(240.0),
-                    );
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Author");
-                    ui.add(egui::TextEdit::singleline(&mut self.form.author).desired_width(240.0));
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Version");
-                    ui.add(egui::TextEdit::singleline(&mut self.form.version).desired_width(240.0));
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Title ID");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.form.titleid).desired_width(240.0),
-                    );
-                    if ui.small_button("Generate").clicked() {
-                        self.form.titleid = generate_titleid();
-                    }
-                });
-                if !titleid_ok {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        "Title ID must be 16 hex digits (0-9, A-F)",
-                    );
+        card_frame(ui).show(ui, |ui| {
+            ui.label(egui::RichText::new("Metadata").strong().size(14.0).color(ACCENT));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label("App name");
+                ui.add(egui::TextEdit::singleline(&mut self.form.appname).desired_width(240.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Author");
+                ui.add(egui::TextEdit::singleline(&mut self.form.author).desired_width(240.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Version");
+                ui.add(egui::TextEdit::singleline(&mut self.form.version).desired_width(240.0));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Title ID");
+                ui.add(egui::TextEdit::singleline(&mut self.form.titleid).desired_width(240.0));
+                if ui.small_button("Generate").clicked() {
+                    self.form.titleid = generate_titleid();
                 }
             });
+            if !valid_titleid(&self.form.titleid) {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "Title ID must be 16 hex digits (0-9, A-F)",
+                );
+            }
+        });
         ui.add_space(8.0);
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.label(egui::RichText::new("Icon & options").strong().size(14.0).color(ACCENT));
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label("Icon (256×256 JPG)");
-                    if ui.button("Choose…").clicked() {
-                        let files = pick(("JPG", &["jpg", "jpeg"][..]), false);
-                        if !files.is_empty() {
-                            self.form.icon = Some(files[0].clone());
-                        }
+        card_frame(ui).show(ui, |ui| {
+            ui.label(egui::RichText::new("Icon & options").strong().size(14.0).color(ACCENT));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label("Icon (256\u{d7}256 JPG)");
+                if ui.button("Choose\u{2026}").clicked() {
+                    let files = pick(("JPG", &["jpg", "jpeg"][..]), false);
+                    if !files.is_empty() {
+                        self.form.icon = Some(files[0].clone());
                     }
-                    if let Some(icon) = &self.form.icon {
-                        ui.label(egui::RichText::new(short_path(icon)).monospace().color(MUTED));
-                    }
-                });
-                ui.checkbox(&mut self.form.shots, "Allow screenshots");
-                ui.checkbox(&mut self.form.video, "Allow video capture");
-                ui.checkbox(&mut self.form.nologo, "No startup logo")
-                    .on_hover_text("No startup logo, only a black screen at startup");
-            });
-        ui.add_space(8.0);
-        egui::Frame::NONE
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(egui::CornerRadius::same(10))
-            .inner_margin(egui::Margin::same(12))
-            .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
-            .show(ui, |ui| {
-                ui.label(egui::RichText::new("Target").strong().size(14.0).color(ACCENT));
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .selectable_label(self.form.core == Some(false), "Standard NRO")
-                        .on_hover_text("Create a standard NRO forwarder")
-                        .clicked()
-                    {
-                        self.form.core = Some(false);
-                        self.form.nro_path = "/switch/App-Dir/App.nro".into();
-                    }
-                    if ui
-                        .selectable_label(self.form.core == Some(true), "RetroArch core")
-                        .on_hover_text("Create a RetroArch core forwarder")
-                        .clicked()
-                    {
-                        self.form.core = Some(true);
-                        self.form.nro_path = "/retroarch/cores/core.nro".into();
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(if self.form.core == Some(true) { "Core path" } else { "NRO path" });
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.form.nro_path).desired_width(380.0),
-                    );
-                });
-                if self.form.core == Some(true) {
-                    ui.horizontal(|ui| {
-                        ui.label("Roms path");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.form.rom_path)
-                                .desired_width(380.0),
-                        );
-                    });
+                }
+                if let Some(icon) = &self.form.icon {
+                    ui.label(egui::RichText::new(short_path(icon)).monospace().color(MUTED));
                 }
             });
+            ui.checkbox(&mut self.form.shots, "Allow screenshots");
+            ui.checkbox(&mut self.form.video, "Allow video capture");
+            ui.checkbox(&mut self.form.nologo, "No startup logo")
+                .on_hover_text("No startup logo, only a black screen at startup");
+        });
+        ui.add_space(8.0);
+        card_frame(ui).show(ui, |ui| {
+            ui.label(egui::RichText::new("Target").strong().size(14.0).color(ACCENT));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .selectable_label(self.form.core == Some(false), "Standard NRO")
+                    .on_hover_text("Create a standard NRO forwarder")
+                    .clicked()
+                {
+                    self.form.core = Some(false);
+                    self.form.nro_path = "/switch/App-Dir/App.nro".into();
+                }
+                if ui
+                    .selectable_label(self.form.core == Some(true), "RetroArch core")
+                    .on_hover_text("Create a RetroArch core forwarder")
+                    .clicked()
+                {
+                    self.form.core = Some(true);
+                    self.form.nro_path = "/retroarch/cores/core.nro".into();
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(if self.form.core == Some(true) { "Core path" } else { "NRO path" });
+                ui.add(egui::TextEdit::singleline(&mut self.form.nro_path).desired_width(380.0));
+            });
+            if self.form.core == Some(true) {
+                ui.horizontal(|ui| {
+                    ui.label("Roms path");
+                    ui.add(egui::TextEdit::singleline(&mut self.form.rom_path).desired_width(380.0));
+                });
+            }
+        });
         ui.add_space(8.0);
         let ready = self.form.core.is_some() && titleid_ok;
-        if self.run_row(ui, "Create forwarder", ready) {
-            let opts = serde_json::json!({
-                "appname": self.form.appname,
-                "titleid": self.form.titleid,
-                "author": self.form.author,
-                "version": self.form.version,
-                "nologo": self.form.nologo,
-                "screenshots": self.form.shots,
-                "videocapture": self.form.video,
-                "mode": if self.form.core == Some(true) { "core" } else { "nro" },
-                "path": self.form.nro_path,
-                "rompath": self.form.rom_path,
-            });
-            let icon = self.form.icon.clone().unwrap_or_default();
-            self.start("nro-forwarder", vec![icon], opts);
-        }
+        let opts = serde_json::json!({
+            "appname": self.form.appname,
+            "titleid": self.form.titleid,
+            "author": self.form.author,
+            "version": self.form.version,
+            "nologo": self.form.nologo,
+            "screenshots": self.form.shots,
+            "videocapture": self.form.video,
+            "mode": if self.form.core == Some(true) { "core" } else { "nro" },
+            "path": self.form.nro_path,
+            "rompath": self.form.rom_path,
+        });
+        let pending = Pending::Tool {
+            feature: "nro-forwarder".to_string(),
+            inputs: vec![self.form.icon.clone().unwrap_or_default()],
+            opts,
+        };
+        self.run_row(ui, "Create forwarder", ready, pending, Vec::new());
     }
+}
+
+fn card_frame(ui: &egui::Ui) -> egui::Frame {
+    egui::Frame::NONE
+        .fill(ui.visuals().faint_bg_color)
+        .corner_radius(egui::CornerRadius::same(10))
+        .inner_margin(egui::Margin::same(12))
+        .stroke(egui::Stroke::new(1.0_f32, CARD_STROKE))
+}
+
+fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+    card_frame(ui).show(ui, |ui| {
+        ui.label(egui::RichText::new(title).strong().size(14.0).color(ACCENT));
+        ui.add_space(6.0);
+        body(ui);
+    });
+    ui.add_space(8.0);
 }
 
 // ---------- shared widgets ----------
