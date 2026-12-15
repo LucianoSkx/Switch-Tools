@@ -16,7 +16,7 @@ same helpers SAK used.
 [![Latest release](https://img.shields.io/github/v/release/LucianoSkx/Switch-Tools)](https://github.com/LucianoSkx/Switch-Tools/releases)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-backend-DEA584?logo=rust&logoColor=white)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 </div>
 
