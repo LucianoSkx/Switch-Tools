@@ -941,15 +941,17 @@ class _HomePageState extends State<HomePage> {
 
   Widget _aboutRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 110,
-            child: Text(label, style: const TextStyle(color: Color(0xFF8B949E), fontSize: 13)),
+          Text(label, style: const TextStyle(color: Color(0xFF8B949E), fontSize: 13)),
+          const Spacer(),
+          Flexible(
+            child: Text(value,
+                textAlign: TextAlign.right,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
           ),
-          Expanded(child: Text(value, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );
@@ -962,99 +964,121 @@ class _HomePageState extends State<HomePage> {
     final dartVer = Platform.version.split(' ').first;
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-        title: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(9),
-              child: Image.asset('assets/icon.png', width: 40, height: 40),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final divider = Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6));
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: SizedBox(
+            width: 460,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 28, 28, 18),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset('assets/icon.png', width: 56, height: 56),
+                  ),
+                  const SizedBox(height: 14),
                   const Text('Switch Tools',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 2),
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
                   Text('Convert NSP/XCI/NSZ/XCZ without the command line',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text('v$appVersion',
+                        style: TextStyle(
+                            fontSize: 11.5, color: accent, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10131A),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: cs.outlineVariant),
+                    ),
+                    child: Column(
+                      children: [
+                        _aboutRow('App', appVersion),
+                        divider,
+                        _aboutRow('Backend', 'Rust · sak-backend'),
+                        divider,
+                        _aboutRow('Platform', plat),
+                        divider,
+                        _aboutRow('Flutter / Dart', 'Dart $dartVer'),
+                        divider,
+                        _aboutRow('License', 'GPL-3.0 · helpers (own licenses)'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('GPL-3.0 · made by LucianoSkx and contributors',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: Color(0xFF8B949E))),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.copy, size: 18),
+                        tooltip: 'Copy summary',
+                        onPressed: () async {
+                          await Clipboard.setData(ClipboardData(
+                              text:
+                                  'Switch Tools v$appVersion\nGPL-3.0 · made by LucianoSkx and contributors'));
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Summary copied')));
+                        },
+                      ),
+                      const Spacer(),
+                      Flexible(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: () => _showLicenses(),
+                              child: const Text('Licenses'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Close'),
+                            ),
+                            FilledButton.icon(
+                              onPressed: () async {
+                                try {
+                                  await Process.start('xdg-open',
+                                      ['https://github.com/LucianoSkx/Switch-Tools']);
+                                } catch (_) {}
+                              },
+                              icon: const Icon(Icons.code, size: 18),
+                              label: const Text('Open on GitHub'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text('v$appVersion',
-                  style: TextStyle(
-                      fontSize: 10, color: accent, fontWeight: FontWeight.w700)),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Details',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              _aboutRow('App', appVersion),
-              _aboutRow('Backend', 'Rust · sak-backend'),
-              _aboutRow('Platform', plat),
-              _aboutRow('Flutter / Dart', 'Dart $dartVer'),
-              _aboutRow('License', 'GPL-3.0 · helpers (own licenses)'),
-              const SizedBox(height: 10),
-              const Divider(height: 1),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text('GPL-3.0 · made by LucianoSkx and contributors',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF8B949E))),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.copy, size: 18),
-                    tooltip: 'Copy summary',
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(
-                          text:
-                              'Switch Tools v$appVersion\nGPL-3.0 · feito por LucianoSkx e colaboradores'));
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Summary copied')));
-                    },
-                  ),
-                ],
-              ),
-            ],
           ),
-        ),
-        actions: [
-          FilledButton.icon(
-            onPressed: () async {
-              try {
-                await Process.start(
-                    'xdg-open', ['https://github.com/LucianoSkx/Switch-Tools']);
-              } catch (_) {}
-            },
-            icon: const Icon(Icons.code, size: 18),
-            label: const Text('Open on GitHub'),
-          ),
-          TextButton(
-              onPressed: () => _showLicenses(), child: const Text('Licenses')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
-      ),
+        );
+      },
     );
   }
 
