@@ -68,15 +68,3 @@ def decompress_xcz(input,output,buffer = 65536):
 	f.flush()
 	f.close()	
 
-def verify_nsz(input,buffer = 65536):	
-	f = Nsp(input, 'r+b')
-	f.verify_nsz(buffer)
-	f.flush()
-	f.close()
-	
-def nsz_hasher(input,buffer = 65536):	
-	f = Nsp(input, 'r+b')
-	f.nsz_hasher(buffer)
-	f.flush()
-	f.close()	
-	
