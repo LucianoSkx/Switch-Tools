@@ -50,9 +50,13 @@ APP_ID="io.github.LucianoSkx.SwitchTools"
 DESK_DIR="$HOME/.local/share/applications"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 DESK_FILE="$DESK_DIR/$APP_ID.desktop"
-if [ ! -f "$DESK_FILE" ] && [ -n "$APPIMAGE" ]; then
+# Always rewrite: Exec must follow the AppImage if it moves, and Icon= must be
+# absolute — this host's hicolor cache generation fails ("cache was invalid"),
+# so bare theme names like "sak" resolve to nothing in the taskbar.
+if [ -n "$APPIMAGE" ]; then
   mkdir -p "$DESK_DIR" "$ICON_DIR" 2>/dev/null
-  sed "s|Exec=switch_tools|Exec=$APPIMAGE|" \
+  sed -e "s|Exec=switch_tools|Exec=$APPIMAGE|" \
+      -e "s|^Icon=sak$|Icon=$ICON_DIR/sak.png|" \
       "$HERE/$APP_ID.desktop" > "$DESK_FILE" 2>/dev/null
   cp "$HERE/sak.png" "$ICON_DIR/$APP_ID.png" 2>/dev/null
   cp "$HERE/sak.png" "$ICON_DIR/sak.png" 2>/dev/null
