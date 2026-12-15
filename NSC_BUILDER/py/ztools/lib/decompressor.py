@@ -6,6 +6,7 @@ import Fs.Nsp as Nsp
 import Fs.Xci as Xci
 import sq_tools
 import Hex
+import nsz2nsp
 from binascii import hexlify as hx, unhexlify as uhx
 
 if len(sys.argv) < 3:
@@ -97,6 +98,9 @@ def decompress_ncz(input,output):
 					i += chunkSz
 
 def decompress_nsz(input,output,buffer = 65536,delta=False,xml_gen=False):
+	if not delta and not xml_gen:
+		nsz2nsp.convert(input,output)
+		return
 	f = Nsp(input, 'r+b')
 	f.decompress_direct(output,buffer,delta,xml_gen)
 	f.flush()
