@@ -25,19 +25,40 @@ STAGE="$(mktemp -d)"
 cp -a "$BUNDLE/." "$STAGE/"
 cp "$BACKEND" "$STAGE/sak-backend"
 cp "$REPO/src-tauri/icons/128x128.png" "$STAGE/sak.png"
-cat > "$STAGE/sak.desktop" <<'EOF'
+mkdir -p "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/256x256/apps"
+cp "$REPO/src-tauri/icons/128x128.png" "$STAGE/usr/share/icons/hicolor/256x256/apps/io.github.LucianoSkx.SwitchTools.png"
+cp "$REPO/src-tauri/icons/128x128.png" "$STAGE/usr/share/icons/hicolor/256x256/apps/sak.png"
+cat > "$STAGE/io.github.LucianoSkx.SwitchTools.desktop" <<'EOF'
 [Desktop Entry]
+Type=Application
 Name=Switch Tools
 Comment=Manage Nintendo Switch XCI/NSP files
 Exec=switch_tools
 Icon=sak
 Terminal=false
-Type=Application
 Categories=Utility;
+StartupWMClass=io.github.LucianoSkx.SwitchTools
 EOF
+cp "$STAGE/io.github.LucianoSkx.SwitchTools.desktop" \
+   "$STAGE/usr/share/applications/io.github.LucianoSkx.SwitchTools.desktop"
 cat > "$STAGE/AppRun" <<'EOF'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
+# Register desktop entry + icon in the host session so KWin matches this
+# window (by application-id) to the project icon instead of the default.
+APP_ID="io.github.LucianoSkx.SwitchTools"
+DESK_DIR="$HOME/.local/share/applications"
+ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DESK_FILE="$DESK_DIR/$APP_ID.desktop"
+if [ ! -f "$DESK_FILE" ] && [ -n "$APPIMAGE" ]; then
+  mkdir -p "$DESK_DIR" "$ICON_DIR" 2>/dev/null
+  sed "s|Exec=switch_tools|Exec=$APPIMAGE|" \
+      "$HERE/$APP_ID.desktop" > "$DESK_FILE" 2>/dev/null
+  cp "$HERE/sak.png" "$ICON_DIR/$APP_ID.png" 2>/dev/null
+  cp "$HERE/sak.png" "$ICON_DIR/sak.png" 2>/dev/null
+  gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1
+  update-desktop-database "$DESK_DIR" >/dev/null 2>&1
+fi
 exec "$HERE/switch_tools"
 EOF
 chmod +x "$STAGE/AppRun" "$STAGE/switch_tools" "$STAGE/sak-backend"
