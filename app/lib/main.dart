@@ -1085,29 +1085,136 @@ class _HomePageState extends State<HomePage> {
   void _showLicenses() {
     showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Third-party licenses'),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                  'Bundled helpers keep their own licenses:',
-                  style: TextStyle(fontSize: 13)),
-              const SizedBox(height: 8),
-              _aboutRow('Helpers (bin/)', 'bin/*_LICENSE'),
-              _aboutRow('NSC_BUILDER', 'NSC_BUILDER/ (own license)'),
-              _aboutRow('nsz', 'NSC_BUILDER/py/venv (nsz package)'),
-            ],
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final divider = Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6));
+
+        Widget licenseRow(IconData icon, String name, String desc, String right) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(icon, size: 18, color: accent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name,
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 1),
+                      Text(desc,
+                          style: TextStyle(
+                              fontSize: 12, color: cs.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          color: Color(0xFF8B949E))),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: SizedBox(
+            width: 460,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 28, 28, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset('assets/icon.png', width: 56, height: 56),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('Third-party licenses',
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text('Bundled components and their licenses',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                  const SizedBox(height: 20),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10131A),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: cs.outlineVariant),
+                    ),
+                    child: Column(
+                      children: [
+                        licenseRow(Icons.handyman_outlined, 'Native helpers',
+                            'hactool · 4NXCI · reNXpack · hacBrewPack · hptnacp',
+                            'bin/*_LICENSE'),
+                        divider,
+                        licenseRow(Icons.folder_outlined, 'NSC_BUILDER',
+                            'squirrel (ztools)', 'own license'),
+                        divider,
+                        licenseRow(Icons.compress, 'nsz',
+                            'NSZ/XCZ compression (zstd)', 'nsz package'),
+                        divider,
+                        licenseRow(Icons.flutter_dash, 'Flutter / Dart',
+                            'GUI framework', 'BSD-3-Clause'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                      'Switch Tools is GPL-3.0. The bundled components above keep their own licenses — see bin/*_LICENSE in the portable folder.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: cs.onSurfaceVariant)),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () async {
+                          try {
+                            await Process.start('xdg-open',
+                                ['https://github.com/LucianoSkx/Switch-Tools']);
+                          } catch (_) {}
+                        },
+                        icon: const Icon(Icons.code, size: 18),
+                        label: const Text('Open on GitHub'),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        actions: [
-          FilledButton(
-              onPressed: () => Navigator.pop(context), child: const Text('Close')),
-        ],
-      ),
+        );
+      },
     );
   }
 
