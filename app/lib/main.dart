@@ -285,7 +285,7 @@ class _HomePageState extends State<HomePage> {
       backend.send({'kind': 'config_get'});
     }).catchError((e) {
       if (mounted) {
-        setState(() => log.add('backend não encontrado: ${Backend.path()} ($e)'));
+        setState(() => log.add('backend not found: ${Backend.path()} ($e)'));
       }
     });
   }
@@ -903,10 +903,14 @@ class _HomePageState extends State<HomePage> {
                                       ? Colors.white
                                       : const Color(0xFF8B949E)),
                               const SizedBox(width: 10),
-                              Text(d.label,
-                                  style: TextStyle(
-                                      color: sel == d.id ? Colors.white : null,
-                                      fontSize: 14)),
+                              Flexible(
+                                child: Text(d.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: sel == d.id ? Colors.white : null,
+                                        fontSize: 14)),
+                              ),
                             ],
                           ),
                         ),
@@ -920,20 +924,15 @@ class _HomePageState extends State<HomePage> {
           InkWell(
             onTap: _showAbout,
             child: const Padding(
-              padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Row(
                 children: [
                   Icon(Icons.info_outline, size: 18, color: Color(0xFF8B949E)),
                   SizedBox(width: 10),
-                  Text('Info', style: TextStyle(fontSize: 13)),
+                  Text('About', style: TextStyle(fontSize: 13)),
                 ],
               ),
             ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 2, 16, 12),
-            child: Text('Switch Tools by luciano',
-                style: TextStyle(fontSize: 10, color: Color(0xFF8B949E))),
           ),
         ],
       ),
@@ -980,7 +979,7 @@ class _HomePageState extends State<HomePage> {
                   const Text('Switch Tools',
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 2),
-                  Text('Conversão de NSP/XCI/NSZ/XCZ, sem linha de comando',
+                  Text('Convert NSP/XCI/NSZ/XCZ without the command line',
                       style: TextStyle(
                           fontSize: 12,
                           color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
@@ -1005,33 +1004,33 @@ class _HomePageState extends State<HomePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Detalhes',
+              const Text('Details',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              _aboutRow('Aplicativo', appVersion),
+              _aboutRow('App', appVersion),
               _aboutRow('Backend', 'Rust · sak-backend'),
-              _aboutRow('Plataforma', plat),
+              _aboutRow('Platform', plat),
               _aboutRow('Flutter / Dart', 'Dart $dartVer'),
-              _aboutRow('Licença', 'GPL-3.0 · helpers (licenças próprias)'),
+              _aboutRow('License', 'GPL-3.0 · helpers (own licenses)'),
               const SizedBox(height: 10),
               const Divider(height: 1),
               const SizedBox(height: 8),
               Row(
                 children: [
                   const Expanded(
-                    child: Text('GPL-3.0 · feito por LucianoSkx e colaboradores',
+                    child: Text('GPL-3.0 · made by LucianoSkx and contributors',
                         style: TextStyle(fontSize: 12, color: Color(0xFF8B949E))),
                   ),
                   IconButton(
                     icon: const Icon(Icons.copy, size: 18),
-                    tooltip: 'Copiar resumo',
+                    tooltip: 'Copy summary',
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(
                           text:
                               'Switch Tools v$appVersion\nGPL-3.0 · feito por LucianoSkx e colaboradores'));
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Resumo copiado')));
+                          const SnackBar(content: Text('Summary copied')));
                     },
                   ),
                 ],
@@ -1048,12 +1047,12 @@ class _HomePageState extends State<HomePage> {
               } catch (_) {}
             },
             icon: const Icon(Icons.code, size: 18),
-            label: const Text('Abrir no GitHub'),
+            label: const Text('Open on GitHub'),
           ),
           TextButton(
-              onPressed: () => _showLicenses(), child: const Text('Licenças')),
+              onPressed: () => _showLicenses(), child: const Text('Licenses')),
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
+              onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
         ],
       ),
     );
@@ -1063,7 +1062,7 @@ class _HomePageState extends State<HomePage> {
     showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Licenças de terceiros'),
+        title: const Text('Third-party licenses'),
         content: SizedBox(
           width: 440,
           child: Column(
@@ -1071,18 +1070,18 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                  'Os helpers empacotados mantêm as licenças próprias:',
+                  'Bundled helpers keep their own licenses:',
                   style: TextStyle(fontSize: 13)),
               const SizedBox(height: 8),
               _aboutRow('Helpers (bin/)', 'bin/*_LICENSE'),
-              _aboutRow('NSC_BUILDER', 'NSC_BUILDER/ (licença própria)'),
-              _aboutRow('nsz', 'NSC_BUILDER/py/venv (pacote nsz)'),
+              _aboutRow('NSC_BUILDER', 'NSC_BUILDER/ (own license)'),
+              _aboutRow('nsz', 'NSC_BUILDER/py/venv (nsz package)'),
             ],
           ),
         ),
         actions: [
           FilledButton(
-              onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
+              onPressed: () => Navigator.pop(context), child: const Text('Close')),
         ],
       ),
     );
