@@ -13,7 +13,10 @@ const levels = ['FAST', 'INTERMEDIATE', 'AVERAGE', 'HARD'];
 void main() => runApp(const SwitchToolsApp());
 
 class SwitchToolsApp extends StatelessWidget {
-  const SwitchToolsApp({super.key});
+  const SwitchToolsApp({super.key, this.startBackend = true});
+
+  /// False in widget tests, where spawning the real backend is not wanted.
+  final bool startBackend;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +36,7 @@ class SwitchToolsApp extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
-      home: const HomePage(),
+      home: HomePage(startBackend: startBackend),
     );
   }
 }
@@ -211,7 +214,9 @@ String generateTitleId() {
 // ---------- app ----------
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.startBackend = true});
+
+  final bool startBackend;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -262,6 +267,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     backend.onEvent = _onEvent;
+    if (!widget.startBackend) return;
     backend.start().then((_) {
       backend.send({'kind': 'info'});
       backend.send({'kind': 'config_get'});
@@ -1007,9 +1013,17 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(width: 12),
         if (!ready)
-          const Text('Select the required files first', style: TextStyle(color: Colors.grey, fontSize: 13))
+          const Expanded(
+            child: Text('Select the required files first',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.grey, fontSize: 13)),
+          )
         else if (running)
-          const Text('Working…', style: TextStyle(color: Colors.grey, fontSize: 13)),
+          const Expanded(
+            child: Text('Working…',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.grey, fontSize: 13)),
+          ),
       ],
     );
   }
