@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[allow(unused_imports)]
 use std::sync::{mpsc, Mutex};
 
+pub mod bridge;
 pub mod core;
-pub mod gui;
 pub mod nro;
 pub mod ops;
 pub mod runner;

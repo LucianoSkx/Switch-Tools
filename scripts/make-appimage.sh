@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Empacota o binário release em um AppImage. Usa o appimagetool oficial
-# (baixado uma vez para .build/); roda sem FUSE via APPIMAGE_EXTRACT_AND_RUN.
-# Requer mksquashfs do squashfs-tools.
+# Empacota o bundle Flutter (app/) + backend Rust (sak-backend) em um AppImage.
+# Usa o appimagetool oficial (baixado uma vez para .build/); roda sem FUSE via
+# APPIMAGE_EXTRACT_AND_RUN. Requer mksquashfs do squashfs-tools.
 set -u
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="$REPO/src-tauri/target/release/sak-linux"
+BUNDLE="$REPO/app/build/linux/x64/release/bundle"
+BACKEND="$REPO/src-tauri/target/release/sak-linux"
 TOOL="$REPO/.build/appimagetool-x86_64.AppImage"
 URL="https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage"
 OUT="$REPO/SwitchTools.AppImage"
 
-[ -x "$BIN" ] || { echo "FAIL  appimage: binary not built (cargo build --release)"; exit 1; }
+[ -d "$BUNDLE" ] || { echo "FAIL  appimage: Flutter bundle not built (flutter build linux --release)"; exit 1; }
+[ -x "$BACKEND" ] || { echo "FAIL  appimage: backend not built (cargo build --release)"; exit 1; }
 command -v mksquashfs >/dev/null 2>&1 || { echo "FAIL  appimage: mksquashfs missing (squashfs-tools package)"; exit 1; }
 
 mkdir -p "$REPO/.build"
@@ -20,13 +22,14 @@ fi
 chmod +x "$TOOL"
 
 STAGE="$(mktemp -d)"
-cp "$BIN" "$STAGE/sak-linux"
+cp -a "$BUNDLE/." "$STAGE/"
+cp "$BACKEND" "$STAGE/sak-backend"
 cp "$REPO/src-tauri/icons/128x128.png" "$STAGE/sak.png"
 cat > "$STAGE/sak.desktop" <<'EOF'
 [Desktop Entry]
 Name=Switch Tools
 Comment=Manage Nintendo Switch XCI/NSP files
-Exec=sak-linux
+Exec=switch_tools
 Icon=sak
 Terminal=false
 Type=Application
@@ -35,9 +38,9 @@ EOF
 cat > "$STAGE/AppRun" <<'EOF'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/sak-linux"
+exec "$HERE/switch_tools"
 EOF
-chmod +x "$STAGE/AppRun" "$STAGE/sak-linux"
+chmod +x "$STAGE/AppRun" "$STAGE/switch_tools" "$STAGE/sak-backend"
 
 if ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" -n "$STAGE" "$OUT" >/dev/null 2>&1; then
   echo "OK    appimage -> SwitchTools.AppImage"
