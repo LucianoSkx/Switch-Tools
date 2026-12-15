@@ -261,6 +261,7 @@ class _HomePageState extends State<HomePage> {
   final romPathCtrl = TextEditingController(text: '/retroarch/roms/ROMNAME.extension');
 
   bool keysFound = false;
+  String appVersion = '0.7.16';
   String appDir = '';
   List<UsbDev> usb = [];
 
@@ -329,6 +330,7 @@ class _HomePageState extends State<HomePage> {
       case 'info':
         setState(() {
           keysFound = m['keys']?['found'] == true;
+          appVersion = m['version'] as String? ?? appVersion;
           appDir = m['app_dir'] as String? ?? '';
           usb = [
             for (final e in (m['usb'] as List? ?? []))
@@ -829,7 +831,7 @@ class _HomePageState extends State<HomePage> {
                               color: accent.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: Text('v0.7.16',
+                            child: Text('v$appVersion',
                                 style: TextStyle(
                                     fontSize: 9,
                                     color: accent,
@@ -916,18 +918,7 @@ class _HomePageState extends State<HomePage> {
           ),
           const Divider(height: 1),
           InkWell(
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (_) => AlertDialog(
-                title: const Text('Info'),
-                content: const SelectableText(
-                    'Switch Tools — Linux port.\n\nConverts, compresses, splits and merges NSP/XCI/NSZ/XCZ files using the bundled tools in bin/.'),
-                actions: [
-                  FilledButton(
-                      onPressed: () => Navigator.pop(context), child: const Text('OK')),
-                ],
-              ),
-            ),
+            onTap: _showAbout,
             child: const Padding(
               padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
               child: Row(
@@ -944,6 +935,154 @@ class _HomePageState extends State<HomePage> {
             child: Text('Switch Tools by luciano',
                 style: TextStyle(fontSize: 10, color: Color(0xFF8B949E))),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _aboutRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(label, style: const TextStyle(color: Color(0xFF8B949E), fontSize: 13)),
+          ),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 13))),
+        ],
+      ),
+    );
+  }
+
+  void _showAbout() {
+    final plat = Platform.version.contains('on ')
+        ? Platform.version.split('on ').last.replaceAll('"', '').trim()
+        : 'linux_x64';
+    final dartVer = Platform.version.split(' ').first;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: Image.asset('assets/icon.png', width: 40, height: 40),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Switch Tools',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text('Conversão de NSP/XCI/NSZ/XCZ, sem linha de comando',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text('v$appVersion',
+                  style: TextStyle(
+                      fontSize: 10, color: accent, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Detalhes',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              _aboutRow('Aplicativo', appVersion),
+              _aboutRow('Backend', 'Rust · sak-backend'),
+              _aboutRow('Plataforma', plat),
+              _aboutRow('Flutter / Dart', 'Dart $dartVer'),
+              _aboutRow('Licença', 'GPL-3.0 · helpers (licenças próprias)'),
+              const SizedBox(height: 10),
+              const Divider(height: 1),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('GPL-3.0 · feito por LucianoSkx e colaboradores',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF8B949E))),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy, size: 18),
+                    tooltip: 'Copiar resumo',
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(
+                          text:
+                              'Switch Tools v$appVersion\nGPL-3.0 · feito por LucianoSkx e colaboradores'));
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Resumo copiado')));
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton.icon(
+            onPressed: () async {
+              try {
+                await Process.start(
+                    'xdg-open', ['https://github.com/LucianoSkx/Switch-Tools']);
+              } catch (_) {}
+            },
+            icon: const Icon(Icons.code, size: 18),
+            label: const Text('Abrir no GitHub'),
+          ),
+          TextButton(
+              onPressed: () => _showLicenses(), child: const Text('Licenças')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
+        ],
+      ),
+    );
+  }
+
+  void _showLicenses() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Licenças de terceiros'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                  'Os helpers empacotados mantêm as licenças próprias:',
+                  style: TextStyle(fontSize: 13)),
+              const SizedBox(height: 8),
+              _aboutRow('Helpers (bin/)', 'bin/*_LICENSE'),
+              _aboutRow('NSC_BUILDER', 'NSC_BUILDER/ (licença própria)'),
+              _aboutRow('nsz', 'NSC_BUILDER/py/venv (pacote nsz)'),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
         ],
       ),
     );
