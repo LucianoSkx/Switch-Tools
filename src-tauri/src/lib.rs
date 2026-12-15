@@ -1379,6 +1379,15 @@ fn failed_message(feature: &str, input: &str) -> String {
     }
 }
 
+/// `fs::rename` fails with EXDEV when the input lives on another filesystem
+/// than the portable folder (e.g. /tmp tmpfs vs the project disk), so fall
+/// back to copy + remove instead of silently dropping the converted file.
+fn move_into(src: &Path, dest: &Path) {
+    if fs::rename(src, dest).is_err() && fs::copy(src, dest).is_ok() {
+        let _ = fs::remove_file(src);
+    }
+}
+
 /// Switch Tools' post-run output discovery: the helper wrote `<something>.<ext>` into
 /// `squirrel/` (or Summary lines, or tmpout); move/report it like Switch Tools does.
 fn feature_messages(req: &ToolRequest, input: &str, out: &RunOutcome) -> Vec<String> {
@@ -1450,7 +1459,18 @@ fn feature_messages(req: &ToolRequest, input: &str, out: &RunOutcome) -> Vec<Str
                         // Switch Tools: StringReplace ".xci" → "_patched.xci".
                         name = name.replace(".xci", "_patched.xci");
                     }
-                    let _ = fs::rename(&path, app_dir().join(&name));
+                    // Decompress publishes next to its input; the GUI checks that
+                    // path for conflicts, so anything else would clobber silently.
+                    let dest = if feature == "decompress" {
+                        Path::new(input)
+                            .parent()
+                            .filter(|p| !p.as_os_str().is_empty())
+                            .map(Path::to_path_buf)
+                            .unwrap_or_else(app_dir)
+                    } else {
+                        app_dir()
+                    };
+                    move_into(&path, &dest.join(&name));
                     let label = if feature.starts_with("update") { "updated file" } else { "converted file" };
                     vec![format!("{} finished {}\n{}: {}\n", verb, input, label, name)]
                 }
@@ -2131,6 +2151,41 @@ mod tests {
         assert!(!res.missing, "fake squirrel exists: {:?}", res);
         assert!(text.contains("Updating finished /tmp/base.nsp"), "{}", text);
         assert!(text.contains("updated file: Game.nsp"), "{}", text);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn decompress_publishes_next_to_its_input() {
+        let _guard = DIRS_LOCK.lock().unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::path::PathBuf::from("/tmp/opencode-decompress-test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let input = dir.join("Game.nsz");
+        fs::write(&input, b"fixture").unwrap();
+
+        let exe = bin_dir().join("squirrel");
+        fs::create_dir_all(bin_dir()).unwrap();
+        fs::write(
+            &exe,
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do if [ \"$1\" = \"-o\" ]; then out=$2; fi; shift; done\nmkdir -p \"$out\" && echo fake > \"$out/Game.nsp\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let r = tool_req("decompress", &[input.to_str().unwrap()]);
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let res = tool_run(&tx, r);
+
+        let _ = fs::remove_file(&exe);
+        let published = dir.join("Game.nsp").is_file();
+        let stray = app_dir().join("Game.nsp").is_file();
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(app_dir().join("Game.nsp"));
+
+        assert!(!res.missing, "fake squirrel exists: {:?}", res);
+        assert!(published, "decompressed file belongs next to its input: {:?}", res.messages);
+        assert!(!stray, "it must not land in the portable folder");
     }
 
     #[test]
