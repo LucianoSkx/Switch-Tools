@@ -1,6 +1,6 @@
 [package]
 name = "sak-linux"
-version = "0.7.16"
+version = "0.7.17"
 description = "Switch Army Knife (Linux port)"
 edition = "2021"
 

@@ -261,7 +261,7 @@ class _HomePageState extends State<HomePage> {
   final romPathCtrl = TextEditingController(text: '/retroarch/roms/ROMNAME.extension');
 
   bool keysFound = false;
-  String appVersion = '0.7.16';
+  String appVersion = '0.7.17';
   String appDir = '';
   List<UsbDev> usb = [];
 
