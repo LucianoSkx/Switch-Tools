@@ -269,6 +269,10 @@ def convert(in_path, out_path):
 		if shutil.disk_usage(out_dir).free < len(header) + total:
 			raise NszError('not enough free space for the NSP')
 		fd, tmp = tempfile.mkstemp(prefix=os.path.basename(out_path) + '.', suffix='.tmp', dir=out_dir)
+		# mkstemp creates 0600; the published NSP must follow the umask like any other output.
+		mask = os.umask(0)
+		os.umask(mask)
+		os.chmod(tmp, 0o666 & ~mask)
 		try:
 			with os.fdopen(fd, 'w+b') as out:
 				out.write(header)
