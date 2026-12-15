@@ -53,6 +53,23 @@ class Section:
 		self.cryptoKey = f.read(16)
 		self.cryptoCounter = f.read(16)
 
+def skip_ncz_blocks(remote):
+	# Remote range readers have no tell(); .position tracks the bytes consumed.
+	# A blocked NCZ puts an NCZBLOCK header + size table before the zstd frames,
+	# and the stream below is reopened at remote.position.
+	pos = remote.position
+	if remote.read(8) != b'NCZBLOCK':
+		remote.seek(pos)
+		return
+	hdr = remote.read(0x10)
+	if len(hdr) != 0x10 or hdr[0] != 2 or hdr[1] != 1 or not 14 <= hdr[3] <= 32:
+		raise ValueError('unsupported NCZ block header')
+	count = int.from_bytes(hdr[4:8], 'little')
+	if count == 0 or count > 0x100000:
+		raise ValueError('invalid NCZ block count')
+	if len(remote.read(count * 4)) != count * 4:
+		raise ValueError('truncated NCZ block table')
+
 def decompress(path,ofolder,TD=None,filter=None,file=None):
 	buf=64*1024;buffer=buf
 	if path.startswith('http'):
@@ -191,6 +208,7 @@ def decompress_nsz(remote,ofolder):
 					sections = []
 					for i in range(sectionCount):
 						sections.append(Section(remote))
+					skip_ncz_blocks(remote)
 					t.write('  Detected {} sections'.format(str(sectionCount)))
 					with open(output, 'rb+') as o:
 						o.seek(0, os.SEEK_END)
@@ -389,6 +407,7 @@ def decompress_xcz(remote,ofolder):
 					sections = []
 					for i in range(sectionCount):
 						sections.append(Section(remote))
+					skip_ncz_blocks(remote)
 					t.write('  Detected {} sections'.format(str(sectionCount)))
 					with open(output, 'rb+') as o:
 						o.seek(0, os.SEEK_END)
