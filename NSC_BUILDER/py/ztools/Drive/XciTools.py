@@ -261,7 +261,7 @@ def supertrimm_xci(remote,ofolder):
 										break
 									o.write(chunk)
 									t.update(len(chunk))
-									i += chunkSz
+									i += len(chunk)
 							elif s.cryptoType not in (3, 4):
 								raise IOError('Unknown crypto type: %d' % s.cryptoType)
 							else:
@@ -280,7 +280,7 @@ def supertrimm_xci(remote,ofolder):
 										break
 									o.write(crypto.encrypt(chunk))
 									t.update(len(chunk))
-									i += chunkSz
+									i += len(chunk)
 							c+=1
 						elapsed = time.time() - timestamp
 						minutes = elapsed / 60

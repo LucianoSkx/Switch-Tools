@@ -8759,7 +8759,7 @@ class ChromeNsp(Pfs0):
 									o.seek(i+curr_off)
 									o.write(crypto.encrypt(buf))
 									t.update(len(buf))
-									i += chunkSz
+									i += len(buf)
 							elapsed = time.time() - timestamp
 							minutes = elapsed / 60
 							seconds = elapsed % 60
@@ -8895,7 +8895,7 @@ class ChromeNsp(Pfs0):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -8914,7 +8914,7 @@ class ChromeNsp(Pfs0):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 
 							elapsed = time.time() - timestamp
 							minutes = elapsed / 60
@@ -9142,7 +9142,7 @@ class ChromeNsp(Pfs0):
 							if origheader != False and listedhash == False:
 								sha0.update(chunk)
 							t.update(len(chunk))
-							i += chunkSz
+							i += len(chunk)
 					elif s.cryptoType not in (3, 4):
 						raise IOError('Unknown crypto type: %d' % s.cryptoType)
 					else:
@@ -9161,7 +9161,7 @@ class ChromeNsp(Pfs0):
 							if origheader != False and listedhash == False:
 								sha0.update(crpt)
 							t.update(len(chunk))
-							i += chunkSz
+							i += len(chunk)
 				t.close()
 				sha=sha.hexdigest()
 				if listedhash != False:

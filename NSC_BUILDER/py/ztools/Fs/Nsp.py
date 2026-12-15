@@ -713,7 +713,7 @@ class Nsp(Pfs0):
 									break
 								o.write(chunk)
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 						elif s.cryptoType not in (3, 4):
 							raise IOError('Unknown crypto type: %d' % s.cryptoType)
 						else:
@@ -733,7 +733,7 @@ class Nsp(Pfs0):
 									break
 								o.write(crypto.encrypt(chunk))
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 
 					elapsed = time.time() - timestamp
 					minutes = elapsed / 60
@@ -4626,7 +4626,7 @@ class Nsp(Pfs0):
 									break
 								o.write(chunk)
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 						elif s.cryptoType not in (3, 4):
 							raise IOError('Unknown crypto type: %d' % s.cryptoType)
 						else:
@@ -4646,7 +4646,7 @@ class Nsp(Pfs0):
 									break
 								o.write(crypto.encrypt(chunk))
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 				ncztype.close()
 		t.close()
 
@@ -5490,7 +5490,7 @@ class Nsp(Pfs0):
 									break
 								o.write(chunk)
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 						elif s.cryptoType not in (3, 4):
 							raise IOError('Unknown crypto type: %d' % s.cryptoType)
 						else:
@@ -5510,7 +5510,7 @@ class Nsp(Pfs0):
 									break
 								o.write(crypto.encrypt(chunk))
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 				ncztype.close()
 		t.close()
 
@@ -6736,7 +6736,7 @@ class Nsp(Pfs0):
 									break
 								o.write(chunk)
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 						elif s.cryptoType not in (3, 4):
 							raise IOError('Unknown crypto type: %d' % s.cryptoType)
 						else:
@@ -6756,7 +6756,7 @@ class Nsp(Pfs0):
 									break
 								o.write(crypto.encrypt(chunk))
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 				ncztype.close()
 		return outf,index,c
 
@@ -7234,7 +7234,7 @@ class Nsp(Pfs0):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -7254,7 +7254,7 @@ class Nsp(Pfs0):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 						ncztype.close()
 		return outf,index,c
 
@@ -7640,7 +7640,7 @@ class Nsp(Pfs0):
 									break
 								o.write(chunk)
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 						elif s.cryptoType not in (3, 4):
 							raise IOError('Unknown crypto type: %d' % s.cryptoType)
 						else:
@@ -7660,7 +7660,7 @@ class Nsp(Pfs0):
 									break
 								o.write(crypto.encrypt(chunk))
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 					ncztype.close()
 			elif str(file._path).endswith('.ncz') and (str(file._path)[:-1]+'z') in contentlist and nodecompress==True:
 				file.rewind()
@@ -8071,7 +8071,7 @@ class Nsp(Pfs0):
 									break
 								o.write(chunk)
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 						elif s.cryptoType not in (3, 4):
 							raise IOError('Unknown crypto type: %d' % s.cryptoType)
 						else:
@@ -8091,7 +8091,7 @@ class Nsp(Pfs0):
 									break
 								o.write(crypto.encrypt(chunk))
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 				ncztype.close()
 			elif str(nca._path).endswith('.ncz') and (str(nca._path)[:-1]+'z') in contentlist and nodecompress==True:
 				ncztype=Nca(nca)
@@ -10118,7 +10118,7 @@ class Nsp(Pfs0):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -10137,7 +10137,7 @@ class Nsp(Pfs0):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 
 							elapsed = time.time() - timestamp
 							minutes = elapsed / 60
@@ -10388,7 +10388,7 @@ class Nsp(Pfs0):
 							if origheader != False and listedhash == False:
 								sha0.update(chunk)
 							t.update(len(chunk))
-							i += chunkSz
+							i += len(chunk)
 					elif s.cryptoType not in (3, 4):
 						raise IOError('Unknown crypto type: %d' % s.cryptoType)
 					else:
@@ -10407,7 +10407,7 @@ class Nsp(Pfs0):
 							if origheader != False and listedhash == False:
 								sha0.update(crpt)
 							t.update(len(chunk))
-							i += chunkSz
+							i += len(chunk)
 				t.close()
 				sha=sha.hexdigest()
 				if listedhash != False:

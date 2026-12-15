@@ -459,7 +459,7 @@ class Xci(File):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -479,7 +479,7 @@ class Xci(File):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 
 							elapsed = time.time() - timestamp
 							minutes = elapsed / 60
@@ -4566,7 +4566,7 @@ class Xci(File):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -4586,7 +4586,7 @@ class Xci(File):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 						ncztype.close()
 				t.close()
 
@@ -5055,7 +5055,7 @@ class Xci(File):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -5075,7 +5075,7 @@ class Xci(File):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 						ncztype.close()
 		t.close()
 
@@ -5818,7 +5818,7 @@ class Xci(File):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -5838,7 +5838,7 @@ class Xci(File):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 							ncztype.close()
 					elif str(file._path).endswith('.ncz') and (str(file._path)[:-1]+'z') in contentlist and nodecompress==True:
 						file.rewind()
@@ -6261,7 +6261,7 @@ class Xci(File):
 											break
 										o.write(chunk)
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 								elif s.cryptoType not in (3, 4):
 									raise IOError('Unknown crypto type: %d' % s.cryptoType)
 								else:
@@ -6281,7 +6281,7 @@ class Xci(File):
 											break
 										o.write(crypto.encrypt(chunk))
 										t.update(len(chunk))
-										i += chunkSz
+										i += len(chunk)
 						ncztype.close()
 					elif str(nca._path).endswith('.ncz') and (str(nca._path)[:-1]+'z') in contentlist and nodecompress==True:
 						ncztype=Nca(nca)
@@ -7033,7 +7033,7 @@ class Xci(File):
 									break
 								o.write(chunk)
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 						elif s.cryptoType not in (3, 4):
 							raise IOError('Unknown crypto type: %d' % s.cryptoType)
 						else:
@@ -7053,7 +7053,7 @@ class Xci(File):
 									break
 								o.write(crypto.encrypt(chunk))
 								t.update(len(chunk))
-								i += chunkSz
+								i += len(chunk)
 				ncztype.close()
 
 	def append_clean_content(self,outf,target,buffer,t,gamecard,keypatch,metapatch,RSV_cap,fat,fx,c,index,block=4294901760):
@@ -7534,7 +7534,7 @@ class Xci(File):
 												break
 											o.write(chunk)
 											t.update(len(chunk))
-											i += chunkSz
+											i += len(chunk)
 									elif s.cryptoType not in (3, 4):
 										raise IOError('Unknown crypto type: %d' % s.cryptoType)
 									else:
@@ -7554,7 +7554,7 @@ class Xci(File):
 												break
 											o.write(crypto.encrypt(chunk))
 											t.update(len(chunk))
-											i += chunkSz
+											i += len(chunk)
 							ncztype.close()
 		return outf,index,c
 
@@ -9737,7 +9737,7 @@ class Xci(File):
 													break
 												o.write(chunk)
 												t.update(len(chunk))
-												i += chunkSz
+												i += len(chunk)
 										elif s.cryptoType not in (3, 4):
 											raise IOError('Unknown crypto type: %d' % s.cryptoType)
 										else:
@@ -9756,7 +9756,7 @@ class Xci(File):
 													break
 												o.write(crypto.encrypt(chunk))
 												t.update(len(chunk))
-												i += chunkSz
+												i += len(chunk)
 
 									elapsed = time.time() - timestamp
 									minutes = elapsed / 60
@@ -9990,7 +9990,7 @@ class Xci(File):
 									if origheader != False and listedhash == False:
 										sha0.update(chunk)
 									t.update(len(chunk))
-									i += chunkSz
+									i += len(chunk)
 							elif s.cryptoType not in (3, 4):
 								raise IOError('Unknown crypto type: %d' % s.cryptoType)
 							else:
@@ -10009,7 +10009,7 @@ class Xci(File):
 									if origheader != False and listedhash == False:
 										sha0.update(crpt)
 									t.update(len(chunk))
-									i += chunkSz
+									i += len(chunk)
 						t.close()
 						sha=sha.hexdigest()
 						if listedhash != False:

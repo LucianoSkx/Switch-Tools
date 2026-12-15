@@ -8831,7 +8831,7 @@ class ChromeXci(File):
 									if origheader != False and listedhash == False:
 										sha0.update(chunk)
 									t.update(len(chunk))
-									i += chunkSz
+									i += len(chunk)
 							elif s.cryptoType not in (3, 4):
 								raise IOError('Unknown crypto type: %d' % s.cryptoType)
 							else:
@@ -8850,7 +8850,7 @@ class ChromeXci(File):
 									if origheader != False and listedhash == False:
 										sha0.update(crpt)
 									t.update(len(chunk))
-									i += chunkSz
+									i += len(chunk)
 						t.close()
 						sha=sha.hexdigest()
 						if listedhash != False:
