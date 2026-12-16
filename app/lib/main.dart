@@ -1047,16 +1047,21 @@ class _HomePageState extends State<HomePage> {
                   Row(
                     children: [
                       Flexible(
-                        child: FilledButton.icon(
-                          onPressed: () async {
-                            try {
-                              await Process.start('xdg-open',
-                                  ['https://github.com/LucianoSkx/Switch-Tools']);
-                            } catch (_) {}
-                          },
-                          icon: const Icon(Icons.code, size: 18),
-                          label: const Text('Open on GitHub',
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Tooltip(
+                          message: 'Open on GitHub',
+                          child: FilledButton(
+                            onPressed: () async {
+                              try {
+                                await Process.start('xdg-open',
+                                    ['https://github.com/LucianoSkx/Switch-Tools']);
+                              } catch (_) {}
+                            },
+                            style: FilledButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            ),
+                            child: Image.asset('assets/github.png', width: 20, height: 20),
+                          ),
                         ),
                       ),
                       const Spacer(),
@@ -1190,16 +1195,21 @@ class _HomePageState extends State<HomePage> {
                   Row(
                     children: [
                       Flexible(
-                        child: FilledButton.icon(
-                          onPressed: () async {
-                            try {
-                              await Process.start('xdg-open',
-                                  ['https://github.com/LucianoSkx/Switch-Tools']);
-                            } catch (_) {}
-                          },
-                          icon: const Icon(Icons.code, size: 18),
-                          label: const Text('Open on GitHub',
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Tooltip(
+                          message: 'Open on GitHub',
+                          child: FilledButton(
+                            onPressed: () async {
+                              try {
+                                await Process.start('xdg-open',
+                                    ['https://github.com/LucianoSkx/Switch-Tools']);
+                              } catch (_) {}
+                            },
+                            style: FilledButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            ),
+                            child: Image.asset('assets/github.png', width: 20, height: 20),
+                          ),
                         ),
                       ),
                       const Spacer(),
