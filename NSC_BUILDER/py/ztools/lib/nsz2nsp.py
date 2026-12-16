@@ -138,23 +138,95 @@ def parse_ncz(f, base, size):
 	return info
 
 
-def skip_blocks(f):
-	"""Leave f at the zstd frames, skipping an optional NCZBLOCK header and size table.
+def _is_zstd_frame(magic4):
+	return magic4 == b'\x28\xb5\x2f\xfd' or (
+		len(magic4) == 4 and 0x50 <= magic4[0] <= 0x5F and magic4[1:4] == b'\x2a\x4d\x18'
+	)
 
-	The inline NCZ decoders in Fs/Nsp.py and Fs/Xci.py stream sections from a zstd
-	reader; a blocked NCZ puts a block-size table in front of those frames.
+
+def _raw_zstd_frame(data):
+	# Wrap stored-raw block bytes in a valid single-segment zstd frame so
+	# stream readers downstream see one continuous decompressed stream.
+	out = bytearray(b'\x28\xb5\x2f\xfd\xa0')
+	out += struct.pack('<I', len(data))
+	for off in range(0, len(data), 0x20000):
+		chunk = data[off:off + 0x20000]
+		last = 1 if off + len(chunk) >= len(data) else 0
+		out += struct.pack('<I', last | (len(chunk) << 3))[:3]
+		out += chunk
+	return bytes(out)
+
+
+class BlockReader:
+	"""Yields zstd frames for NCZBLOCK data; raw-stored blocks are re-framed.
+
+	Inline decoders stream decompressed sections from a zstd reader, but a
+	block whose compressed size equals its decompressed size is stored raw
+	(no frame) in real NCZ files.
+	"""
+
+	def __init__(self, f, sizes, block_size, decompressed):
+		self.f = f
+		self.sizes = sizes
+		self.block_size = block_size
+		self.left = decompressed
+		self.buf = b''
+		self.pos = 0
+
+	def _fill(self):
+		if self.pos >= len(self.sizes) or self.left <= 0:
+			return False
+		bs = self.sizes[self.pos]
+		expected = min(self.block_size, self.left)
+		raw = _read_exact(self.f, bs, 'NCZ block')
+		if _is_zstd_frame(raw[:4]):
+			self.buf += raw
+		elif bs == expected:
+			self.buf += _raw_zstd_frame(raw)
+		else:
+			raise NszError('invalid NCZ block %d' % self.pos)
+		self.pos += 1
+		self.left -= expected
+		return True
+
+	def read(self, n=-1):
+		if n is None or n < 0:
+			while self._fill():
+				pass
+			data, self.buf = self.buf, b''
+			return data
+		while len(self.buf) < n and self._fill():
+			pass
+		data, self.buf = self.buf[:n], self.buf[n:]
+		return data
+
+	def read1(self, n=-1):
+		return self.read(n)
+
+	def readable(self):
+		return True
+
+
+def skip_blocks(f):
+	"""Return a reader over the NCZ block data (or f itself when unblocked).
+
+	Reads past the optional NCZBLOCK header/table; raw-stored blocks (whose
+	compressed size equals their decompressed size) are re-framed so callers
+	can stream decompressed bytes uniformly.
 	"""
 	pos = f.tell()
 	if f.read(8) != NCZBLOCK_MAGIC:
 		f.seek(pos)
-		return
+		return f
 	hdr = _read_exact(f, 0x10, 'NCZ block header')
 	if hdr[0] != 2 or hdr[1] != 1 or not MIN_BLOCK_EXPONENT <= hdr[3] <= MAX_BLOCK_EXPONENT:
 		raise NszError('unsupported NCZ block header')
 	count = struct.unpack_from('<I', hdr, 4)[0]
 	if count == 0 or count > MAX_SECTIONS:
 		raise NszError('invalid NCZ block count')
-	_read_exact(f, count * 4, 'NCZ block table')
+	decompressed = struct.unpack_from('<Q', hdr, 8)[0]
+	sizes = struct.unpack('<%dI' % count, _read_exact(f, count * 4, 'NCZ block table'))
+	return BlockReader(f, sizes, 1 << hdr[3], decompressed)
 
 
 def _aes_ctr(key, counter, offset):
@@ -168,15 +240,48 @@ def decompress_ncz(f_in, base, info, out):
 	f_in.seek(base)
 	out.write(_read_exact(f_in, NCA_HEADER_SIZE, 'NCA header'))
 	f_in.seek(info.data_start)
-	reader = zstandard.ZstdDecompressor().stream_reader(_BoundedReader(f_in, info.data_size))
 	expected = info.body_end - NCA_HEADER_SIZE
-	written = 0
-	while written < expected:
-		chunk = reader.read(min(CHUNK, expected - written))
-		if not chunk:
-			raise NszError('truncated NCZ data')
-		out.write(chunk)
-		written += len(chunk)
+	if info.block_sizes is not None:
+		# Per-block: frames decompress, blocks stored raw (compressed size ==
+		# decompressed size) are copied verbatim.
+		remaining = expected
+		for i, bs in enumerate(info.block_sizes):
+			block_start = f_in.tell()
+			magic = _read_exact(f_in, 4, 'NCZ block')
+			f_in.seek(block_start)
+			want = min(info.block_size, remaining)
+			if _is_zstd_frame(magic):
+				reader = zstandard.ZstdDecompressor().stream_reader(_BoundedReader(f_in, bs))
+				got = 0
+				while got < want:
+					chunk = reader.read(min(CHUNK, want - got))
+					if not chunk:
+						raise NszError('truncated NCZ data')
+					out.write(chunk)
+					got += len(chunk)
+				if got != want:
+					raise NszError('invalid NCZ block %d' % i)
+			elif bs == want:
+				left = bs
+				while left:
+					chunk = _read_exact(f_in, min(CHUNK, left), 'NCZ block')
+					out.write(chunk)
+					left -= len(chunk)
+			else:
+				raise NszError('invalid NCZ block %d' % i)
+			remaining -= want
+			f_in.seek(block_start + bs)
+		if remaining != 0:
+			raise NszError('NCZ block sizes do not match the sections')
+	else:
+		reader = zstandard.ZstdDecompressor().stream_reader(_BoundedReader(f_in, info.data_size))
+		written = 0
+		while written < expected:
+			chunk = reader.read(min(CHUNK, expected - written))
+			if not chunk:
+				raise NszError('truncated NCZ data')
+			out.write(chunk)
+			written += len(chunk)
 	# Sections are contiguous from the NCA body; decrypt the encrypted ones in place.
 	for s in info.sections:
 		if s.crypto_type == 1:

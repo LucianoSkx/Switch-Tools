@@ -427,7 +427,7 @@ class Xci(File):
 						for i in range(sectionCount):
 							sections.append(Section(ncztype))
 						from nsz2nsp import skip_blocks as skip_ncz_blocks
-						skip_ncz_blocks(ncztype)
+						ncztype = skip_ncz_blocks(ncztype)
 						# print(sections)
 						dctx = zstandard.ZstdDecompressor()
 						reader = dctx.stream_reader(ncztype)
@@ -4542,7 +4542,7 @@ class Xci(File):
 						for i in range(sectionCount):
 							sections.append(Section(ncztype))
 						from nsz2nsp import skip_blocks as skip_ncz_blocks
-						skip_ncz_blocks(ncztype)
+						ncztype = skip_ncz_blocks(ncztype)
 						# print(sections)
 						with open(outfile, 'rb+') as o:
 							o.seek(0, os.SEEK_END)
@@ -5031,7 +5031,7 @@ class Xci(File):
 						for i in range(sectionCount):
 							sections.append(Section(ncztype))
 						from nsz2nsp import skip_blocks as skip_ncz_blocks
-						skip_ncz_blocks(ncztype)
+						ncztype = skip_ncz_blocks(ncztype)
 						# print(sections)
 						with open(outfile, 'rb+') as o:
 							o.seek(0, os.SEEK_END)
@@ -5791,7 +5791,7 @@ class Xci(File):
 						for i in range(sectionCount):
 							sections.append(Section(ncztype))
 						from nsz2nsp import skip_blocks as skip_ncz_blocks
-						skip_ncz_blocks(ncztype)
+						ncztype = skip_ncz_blocks(ncztype)
 						# print(sections)
 						with open(str(filepath), 'rb+') as o:
 							o.seek(0, os.SEEK_END)
@@ -6237,7 +6237,7 @@ class Xci(File):
 						for i in range(sectionCount):
 							sections.append(Section(ncztype))
 						from nsz2nsp import skip_blocks as skip_ncz_blocks
-						skip_ncz_blocks(ncztype)
+						ncztype = skip_ncz_blocks(ncztype)
 						# print(sections)
 						with open(outfile, 'rb+') as o:
 							o.seek(0, os.SEEK_END)
@@ -7006,7 +7006,7 @@ class Xci(File):
 				for i in range(sectionCount):
 					sections.append(Section(ncztype))
 				from nsz2nsp import skip_blocks as skip_ncz_blocks
-				skip_ncz_blocks(ncztype)
+				ncztype = skip_ncz_blocks(ncztype)
 				# print(sections)
 				with open(outf, 'rb+') as o:
 					o.seek(0, os.SEEK_END)
@@ -7510,7 +7510,7 @@ class Xci(File):
 							for i in range(sectionCount):
 								sections.append(Section(ncztype))
 							from nsz2nsp import skip_blocks as skip_ncz_blocks
-							skip_ncz_blocks(ncztype)
+							ncztype = skip_ncz_blocks(ncztype)
 							# print(sections)
 							with open(outf, 'rb+') as o:
 								o.seek(0, os.SEEK_END)
@@ -9705,7 +9705,7 @@ class Xci(File):
 								for i in range(sectionCount):
 									sections.append(Section(nca))
 								from nsz2nsp import skip_blocks as skip_ncz_blocks
-								skip_ncz_blocks(nca)
+								nca = skip_ncz_blocks(nca)
 								# print(sections)
 								dctx = zstandard.ZstdDecompressor()
 								reader = dctx.stream_reader(nca)
@@ -9815,7 +9815,7 @@ class Xci(File):
 								for i in range(sectionCount):
 									sections.append(Section(nca))
 								from nsz2nsp import skip_blocks as skip_ncz_blocks
-								skip_ncz_blocks(nca)
+								nca = skip_ncz_blocks(nca)
 								count=0;checkstarter=0
 								if titleid.endswith('000'):
 									for s in sections:
@@ -9969,7 +9969,7 @@ class Xci(File):
 						for i in range(sectionCount):
 							sections.append(Section(f))
 						from nsz2nsp import skip_blocks as skip_ncz_blocks
-						skip_ncz_blocks(f)
+						f = skip_ncz_blocks(f)
 						# print(sections)
 						count=0;checkstarter=0
 						dctx = zstandard.ZstdDecompressor()

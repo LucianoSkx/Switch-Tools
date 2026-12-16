@@ -8657,7 +8657,7 @@ class ChromeXci(File):
 								for i in range(sectionCount):
 									sections.append(Section(nca))
 								from nsz2nsp import skip_blocks as skip_ncz_blocks
-								skip_ncz_blocks(nca)
+								nca = skip_ncz_blocks(nca)
 								count=0;checkstarter=0
 								if titleid.endswith('000'):
 									for s in sections:
@@ -8810,7 +8810,7 @@ class ChromeXci(File):
 						for i in range(sectionCount):
 							sections.append(Section(f))
 						from nsz2nsp import skip_blocks as skip_ncz_blocks
-						skip_ncz_blocks(f)
+						f = skip_ncz_blocks(f)
 						# print(sections)
 						count=0;checkstarter=0
 						dctx = zstandard.ZstdDecompressor()
